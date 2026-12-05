@@ -3,3 +3,10 @@ docs/
 images/
 tests/
 .pytest_cache/
+
+# Development-only configuration and agent instructions
+conftest.py
+pytest.ini
+.jev-lint.yaml
+AGENTS.md
+CLAUDE.md
