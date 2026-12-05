@@ -41,13 +41,16 @@ environment and Node 24; never print the key or write it to a file.
 
 ## Verification
 
-There are no automated tests. `jev_backend.py` imports `comfy` and
-`folder_paths`, so the package cannot be imported outside ComfyUI without
-stubbing them.
+Run the tests with
+`& 'C:\ComfyUI\comfyui_venv_sycl\Scripts\python.exe' -m pytest`. They take
+under a second and need no DLL `PATH`: `tests/conftest.py` stubs `comfy`,
+`folder_paths` and `llama_cpp` and imports the package as `scriptflow`. The root
+`conftest.py` keeps pytest from importing the repository root as a package,
+because its `__init__.py` uses relative imports. Keep both.
 
-- For a sandbox change, check by hand that the scripts in the README's examples
-  still run, and that the newly allowed or blocked construct behaves as
-  intended. Also try at least one script that should still be rejected.
+The tests cover the script sandbox, the README examples that have a documented
+result, and `centi`. They do not cover Jev questions or local models.
+
 - Say which of these a human should check in ComfyUI: `MultiOutputScript`; `MultiOutputScript (Jev)` through the
   TypeSafe API (needs a real key) and through a local GGUF model; `centi`. Use `examples/example_workflow.json`.
 - Never say manual validation was done unless the user did it.

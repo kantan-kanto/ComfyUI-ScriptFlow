@@ -23,6 +23,16 @@ what makes it safe to load a shared workflow, so these rules come first.
 - A change to what scripts may use updates the "Execution Environment" section
   of both `README.md` and `README.ja.md` in the same commit.
 
+## Tests
+
+- A change to the sandbox (the allow and block lists, the limits, or
+  `_validate_ast_tree`) updates `tests/test_script_sandbox.py` in the same
+  commit: a construct newly allowed gets a test that it runs, and a construct
+  that must stay blocked keeps its test.
+- A change to a README script example that the tests run keeps its documented
+  result, or updates the README and the test together.
+- Tests run without ComfyUI, network access, model files or an API key.
+
 ## Saved-Workflow Compatibility
 
 - Do not rename or remove the node keys `MultiOutputScript`,
