@@ -32,6 +32,10 @@ what makes it safe to load a shared workflow, so these rules come first.
 - A change to a README script example that the tests run keeps its documented
   result, or updates the README and the test together.
 - Tests run without ComfyUI, network access, model files or an API key.
+- A mutation-testing survivor on an entry of `_BLOCKED_AST_NODES` or
+  `_BLOCKED_CALL_NAMES`, on a check that rejects names starting with `__`, or
+  on the boundary of a sandbox limit is a missing test, unless the mutant only
+  changes message text. See `docs/mutation-testing.md`.
 
 ## Saved-Workflow Compatibility
 

@@ -2,6 +2,7 @@
 docs/
 images/
 tests/
+tools/
 .pytest_cache/
 
 # Development-only configuration and agent instructions
