@@ -14,10 +14,12 @@ class FakeLlama:
         self.ctx = self
         self.context_size = n_ctx
         self.closed = False
+        self.tokenized = []
         self.options = {"n_ctx": n_ctx, **options}
         FakeLlama.opened.append(self)
 
     def tokenize(self, text, add_bos, special):
+        self.tokenized.append((text.decode("utf-8"), add_bos, special))
         return [ord(character) for character in text.decode("utf-8")]
 
     def n_ctx(self):
@@ -47,8 +49,9 @@ def backend(scriptflow, monkeypatch):
 def decoded(backend, monkeypatch):
     """Records each decode call as (text, first position, indexes with logits). B is e times as likely as A."""
     calls = []
-    logits = np.zeros(128, dtype=np.float32)
-    logits[ord("B")] = 1.0
+    # Large enough that exponentiating them unshifted would overflow.
+    logits = np.full(128, 1000.0, dtype=np.float32)
+    logits[ord("B")] = 1001.0
 
     def batch_init(count, _embeddings, _sequences):
         return types.SimpleNamespace(
@@ -99,8 +102,9 @@ END = "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n"
         ),
         (
             "score",
-            ["bad", "good"],
-            "\n\nRate the state: Q?\n\nOptions:\nA. level 0: bad\nB. level 1: good\n\nAnswer with one letter: A, B.",
+            ["bad", None, "good"],
+            "\n\nRate the state: Q?\n\nOptions:\nA. level 0: bad\nB. level 1\nC. level 2: good\n\n"
+            "Answer with one letter: A, B, C.",
         ),
     ],
 )
@@ -144,9 +148,19 @@ def test_elephant_decodes_the_state_before_each_question(backend, decoded, monke
         assert question_call[1:] == (len(head), [len(question_call[0]) - 1])
 
 
+def test_elephant_prompt_is_tokenized_with_special_tokens_and_letters_without(backend, decoded):
+    llm = FakeLlama()
+
+    backend._elephant_probabilities(llm, "text", "noul", "Q?", None)
+
+    head, tail, _count = backend._elephant_prompt("text", "noul", "Q?", None)
+    assert llm.tokenized == [("A", False, False), ("B", False, False), (head, False, True), (tail, False, True)]
+
+
 def test_prompt_over_the_context_in_total_is_rejected(backend, decoded):
-    with pytest.raises(ValueError, match="Jev prompt is 10 tokens, over the 10 token context"):
-        backend._next_token_logits(FakeLlama(n_ctx=10), "12345", "67890")
+    for n_ctx in (10, 7):
+        with pytest.raises(ValueError, match=f"Jev prompt is 10 tokens, over the {n_ctx} token context"):
+            backend._next_token_logits(FakeLlama(n_ctx=n_ctx), "12345", "67890")
     backend._next_token_logits(FakeLlama(n_ctx=11), "12345", "67890")
 
     assert [call[0] for call in decoded if call != "clear"] == ["12345", "67890"]
@@ -168,6 +182,7 @@ def test_only_elephant_is_loaded_with_a_full_size_physical_batch(backend, monkey
     llm, _formatter = backend.load_local_model("m.gguf")
 
     probe, model = FakeLlama.opened
+    assert probe.options["model_path"] == "m.gguf"
     assert probe.options["vocab_only"] is True
     assert probe.closed
     assert llm is model
