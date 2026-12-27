@@ -84,6 +84,18 @@ _GGUF_TYPE_STRING = 8
 _D1_CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _D1_NOUL_FORMS = [("yes", "Yes", "YES"), ("no", "No", "NO")]
 
+# elephant-1 (Base Labs' decision model) prompt, as in the "systemone" template of its decision GGUF.
+# It answers with the letter of an option.
+_ELEPHANT_CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+_ELEPHANT_SYSTEM = (
+    "Apply the question to the state. Choose exactly one of the listed options. "
+    "Respond with only its uppercase letter, with no explanation or reasoning."
+)
+_ELEPHANT_NOUL_OPTIONS = [
+    "yes: the statement is true / the answer is yes",
+    "no: the statement is false / the answer is no",
+]
+
 _loaded_model: tuple[str, Any, Any] | None = None
 
 
@@ -191,7 +203,7 @@ class JevBackend:
 class LocalJev:
     """Answers with a local GGUF model, one forward pass per question.
 
-    A d1 model is asked in the prompt format it was tuned on. Other models get lettered options, noul as Yes/No.
+    A d1 or elephant-1 model is asked in the prompt format it was tuned on. Other models get lettered options, noul as Yes/No.
     """
 
     def __init__(self, model_path: str):
@@ -201,6 +213,8 @@ class LocalJev:
         llm, _ = load_local_model(self.model_path)
         if llm.metadata.get("lfm2.decision.type") == "lfm2-d1":
             return [_d1_probabilities(llm, state, *question) for question in questions]
+        if _is_elephant(llm):
+            return [_elephant_probabilities(llm, state, *question) for question in questions]
         answers = []
         for kind, question, criteria in questions:
             if kind == "noul":
@@ -419,28 +433,82 @@ def _d1_probabilities(llm: Any, state: Any, kind: str, question: Any, criteria: 
     return (weights / weights.sum()).tolist()
 
 
-def _next_token_logits(llm: Any, prompt: str) -> Any:
-    tokens = llm.tokenize(prompt.encode("utf-8"), add_bos=False, special=True)
-    if len(tokens) >= llm.n_ctx():
-        raise ValueError(f"Jev prompt is {len(tokens)} tokens, over the {llm.n_ctx()} token context")
+def _is_elephant(llm: Any) -> bool:
+    return llm.metadata.get("qwen35.decision.type") == "openjev"
+
+
+def _elephant_prompt(state: Any, kind: str, question: Any, criteria: Any) -> tuple[str, str, int]:
+    """Returns the prompt up to the end of the state, the rest of the prompt, and the number of options."""
+    if kind == "noul":
+        options = _ELEPHANT_NOUL_OPTIONS
+    elif kind == "choice":
+        options = [f"{label}: {_d1_text(text)}" if text else str(label) for label, text in criteria.items()]
+    else:
+        options = [f"level {level}: {_d1_text(text)}" if text else f"level {level}" for level, text in enumerate(criteria)]
+    if not 2 <= len(options) <= len(_ELEPHANT_CODES):
+        raise ValueError(f"elephant-1 questions need 2-{len(_ELEPHANT_CODES)} options, got {len(options)}")
+    codes = _ELEPHANT_CODES[: len(options)]
+    state_text = state if isinstance(state, str) else json.dumps(state, ensure_ascii=False, indent=2)
+    lines = "".join(f"{code}. {option}\n" for code, option in zip(codes, options))
+    head = (
+        f"<|im_start|>system\n{_ELEPHANT_SYSTEM}<|im_end|>\n"
+        f"<|im_start|>user\n<state>\n{state_text}\n</state>"
+    )
+    tail = (
+        f"\n\n{'Rate the state:' if kind == 'score' else 'Question:'} {_d1_text(question)}\n\n"
+        f"Options:\n{lines}\nAnswer with one letter: {', '.join(codes)}.<|im_end|>\n"
+        "<|im_start|>assistant\n<think>\n\n</think>\n\n"
+    )
+    return head, tail, len(options)
+
+
+def _elephant_probabilities(llm: Any, state: Any, kind: str, question: Any, criteria: Any) -> list[float]:
+    """Reads one decision from the next-token logits of the option letters."""
+    head, tail, count = _elephant_prompt(state, kind, question, criteria)
+    slots = []
+    for code in _ELEPHANT_CODES[:count]:
+        encoded = llm.tokenize(code.encode("utf-8"), add_bos=False, special=False)
+        if len(encoded) != 1:
+            raise ValueError(f"Model tokenizer does not encode {code!r} as one token")
+        slots.append(encoded[0])
+    # Attention is bidirectional within a decode call. In training the state never saw the question,
+    # so the state is decoded first on its own.
+    logits = _next_token_logits(llm, head, tail)[slots].astype(np.float64)
+    weights = np.exp(logits - logits.max())
+    return (weights / weights.sum()).tolist()
+
+
+def _next_token_logits(llm: Any, *parts: str) -> Any:
+    """Decodes the parts of a prompt one after another and returns the logits after the last one."""
+    token_parts = [llm.tokenize(part.encode("utf-8"), add_bos=False, special=True) for part in parts]
+    total = sum(len(tokens) for tokens in token_parts)
+    if total >= llm.n_ctx():
+        raise ValueError(f"Jev prompt is {total} tokens, over the {llm.n_ctx()} token context")
     # Each question starts from empty memory, including the recurrent state of hybrid models such as Qwen3.5.
     # Decode with the llama.cpp API directly instead of the Llama evaluation helper,
     # whose method name trips the ComfyUI Registry dynamic-execution scanner.
     llama_memory_clear(llama_get_memory(llm.ctx), True)
+    start = 0
+    for tokens in token_parts:
+        _decode_tokens(llm, tokens, start, start + len(tokens) == total)
+        start += len(tokens)
+    return np.ctypeslib.as_array(llama_get_logits_ith(llm.ctx, -1), shape=(llm.n_vocab(),))
+
+
+def _decode_tokens(llm: Any, tokens: list[int], start: int, want_logits: bool) -> None:
     batch = llama_batch_init(len(tokens), 0, 1)
     try:
         for index, token in enumerate(tokens):
             batch.token[index] = token
-            batch.pos[index] = index
+            batch.pos[index] = start + index
             batch.n_seq_id[index] = 1
             batch.seq_id[index][0] = 0
-            batch.logits[index] = int(index == len(tokens) - 1)
+            batch.logits[index] = int(want_logits and index == len(tokens) - 1)
         batch.n_tokens = len(tokens)
         if llama_decode(llm.ctx, batch) != 0:
             raise RuntimeError("llama_decode failed for the Jev prompt")
     finally:
         llama_batch_free(batch)
-    return np.ctypeslib.as_array(llama_get_logits_ith(llm.ctx, -1), shape=(llm.n_vocab(),))
 
 
 def _model_dirs() -> list[str]:
@@ -491,9 +559,24 @@ def is_clef_model(model_path: str) -> bool:
         return value_type == _GGUF_TYPE_STRING and value_length == len(b"clef") and f.read(value_length) == b"clef"
 
 
-def _open_model(model_path: str, **kwargs: Any) -> Any:
+def _require_llama() -> None:
     if Llama is None:
         raise RuntimeError("llama-cpp-python is not installed. See the README for installation.")
+
+
+def _load_options(model_path: str) -> dict[str, Any]:
+    """Reads the GGUF metadata, without the weights, for the options that must be set when the model is loaded."""
+    _require_llama()
+    llm = Llama(model_path=model_path, vocab_only=True, verbose=False)
+    try:
+        # Bidirectional attention needs each decode call to fit in one physical batch.
+        return {"n_ubatch": _N_CTX} if _is_elephant(llm) else {}
+    finally:
+        llm.close()
+
+
+def _open_model(model_path: str, **kwargs: Any) -> Any:
+    _require_llama()
     unload_local_model()
     device = comfy.model_management.get_torch_device()
     comfy.model_management.free_memory(os.path.getsize(model_path) * 1.2, device)
@@ -515,7 +598,7 @@ def load_local_model(model_path: str) -> tuple[Any, Any]:
     global _loaded_model
     if _loaded_model is not None and _loaded_model[0] == model_path:
         return _loaded_model[1], _loaded_model[2]
-    llm = _open_model(model_path)
+    llm = _open_model(model_path, **_load_options(model_path))
     template = llm.metadata.get("tokenizer.chat_template")
     if not template:
         llm.close()

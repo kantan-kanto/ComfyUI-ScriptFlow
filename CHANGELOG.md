@@ -3,6 +3,16 @@
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
 
+## [Unreleased]
+
+- `MultiOutputScript (Jev)` runs local elephant-1 GGUF models, Base Labs' open-weight decision model
+  - A GGUF whose `qwen35.decision.type` metadata is `openjev` (such as `NiCr42/elephant-1-decision-GGUF`) is asked in the prompt format elephant-1 was tuned on, instead of the lettered-option approximation used for general local models
+  - Prompts longer than 512 tokens no longer stop with `llama_decode failed` on this model
+  - Two forward passes per question, one for the `state` and one for the question; `jev.choice` and `jev.probabilities` take 2 to 26 options and `jev.score` takes 2 to 26 levels
+  - Text only, with the `state` and one question limited to 8,192 tokens
+  - Tested with elephant-1 Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
+
+
 ## [1.3.5] - 2026-10-12
 
 - The ComfyUI Registry archive no longer includes `docs/` and `images/` (added `.comfyignore`), which reduces it from about 3 MB to about 50 KB
