@@ -211,7 +211,8 @@ class JevBackend:
 class LocalJev:
     """Answers with a local GGUF model, one forward pass per question.
 
-    A d1 or elephant-1 model is asked in the prompt format it was tuned on. Other models get lettered options, noul as Yes/No.
+    A d1, elephant-1 or Nemotron Decision model is asked in the prompt format it was tuned on.
+    Other models get lettered options, noul as Yes/No.
     """
 
     def __init__(self, model_path: str):
@@ -223,6 +224,8 @@ class LocalJev:
             return [_d1_probabilities(llm, state, *question) for question in questions]
         if _is_elephant(llm):
             return [_elephant_probabilities(llm, state, *question) for question in questions]
+        if _is_nemotron(llm):
+            return _nemotron_probabilities(llm, state, questions)
         answers = []
         for kind, question, criteria in questions:
             if kind == "noul":
@@ -511,6 +514,42 @@ def _elephant_probabilities(llm: Any, state: Any, kind: str, question: Any, crit
     return (weights / weights.sum()).tolist()
 
 
+def _is_nemotron(llm: Any) -> bool:
+    return llm.metadata.get("mistral3.decision.type") == "nvidia-nemotron-decision"
+
+
+def _nemotron_probabilities(llm: Any, state: Any, questions: list[tuple]) -> list[list[float]]:
+    """Asks through llama-cpp-python's decision API, which builds the prompt from the GGUF's "systemone" template.
+
+    It also keeps control tokens spelled out in the state or a question from being read as control tokens.
+    """
+    typed = {}
+    for i, (kind, question, criteria) in enumerate(questions):
+        typed[f"q{i}"] = {"type": kind, "instructions": question}
+        if kind == "choice":
+            typed[f"q{i}"]["criteria"] = {str(label): description for label, description in criteria.items()}
+        elif kind == "score":
+            typed[f"q{i}"]["criteria"] = criteria
+    # The API takes plain JSON types only: no tuples, no number keys.
+    state, typed = json.loads(json.dumps([state, typed]))
+    try:
+        answers = llm.create_decision(state=state, questions=typed)["answers"]
+    except (AttributeError, NotImplementedError) as error:
+        # The method is missing from older builds, and rejects decision models it does not know.
+        raise RuntimeError(
+            "This llama-cpp-python build cannot run Nemotron Decision models. See the README for the required version."
+        ) from error
+    results = []
+    for i, (kind, _, criteria) in enumerate(questions):
+        answer = answers[f"q{i}"]
+        if kind == "noul":
+            results.append([answer["noul"], 1.0 - answer["noul"]])
+        else:
+            labels = criteria if kind == "choice" else range(len(criteria))
+            results.append([answer["probabilities"][str(label)] for label in labels])
+    return results
+
+
 def _next_token_logits(llm: Any, *parts: str) -> Any:
     """Decodes the parts of a prompt one after another and returns the logits after the last one."""
     token_parts = [llm.tokenize(part.encode("utf-8"), add_bos=False, special=True) for part in parts]
@@ -603,7 +642,7 @@ def _load_options(model_path: str) -> dict[str, Any]:
     llm = Llama(model_path=model_path, vocab_only=True, verbose=False)
     try:
         # Bidirectional attention needs each decode call to fit in one physical batch.
-        return {"n_ubatch": _N_CTX} if _is_elephant(llm) else {}
+        return {"n_ubatch": _N_CTX} if _is_elephant(llm) or _is_nemotron(llm) else {}
     finally:
         llm.close()
 

@@ -2,6 +2,15 @@
 
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
+## [Unreleased]
+
+- `MultiOutputScript (Jev)` runs local Nemotron 3.5 Decision GGUF models, NVIDIA's open-weight decision model
+  - A GGUF whose `mistral3.decision.type` metadata is `nvidia-nemotron-decision` (such as `dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF`) is asked in the prompt format stored in the GGUF, instead of the lettered-option approximation used for general local models
+  - Prompts longer than 512 tokens no longer stop with `llama_decode failed` on this model
+  - One forward pass per question; `jev.choice` and `jev.probabilities` take 2 to 256 options and `jev.score` takes 2 to 256 levels
+  - Text only, with the `state` and one question limited to 8,192 tokens
+  - Needs a llama-cpp-python build with Nemotron Decision support; other builds stop with an error that says so
+  - Tested with Nemotron 3.5 Decision 8B Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
 
 ## [1.3.6] - 2026-12-28
 
