@@ -87,7 +87,7 @@ _CLEF_SET_ORDER_SYMBOLS = (
 _LLAMA_PROCESS_TYPE_DECODE = 1
 _GGUF_TYPE_STRING = 8
 
-# d1 (Liquid AI's decision model) prompt and answer words, as in prompt.py of LiquidAI/d1-3B
+# d1-3B (Liquid AI's decision model) prompt and answer words, as in prompt.py of LiquidAI/d1-3B
 # and the "systemone" template of its GGUF.
 _D1_CODES = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 _D1_NOUL_FORMS = [("yes", "Yes", "YES"), ("no", "No", "NO")]
@@ -103,6 +103,13 @@ _ELEPHANT_NOUL_OPTIONS = [
     "yes: the statement is true / the answer is yes",
     "no: the statement is false / the answer is no",
 ]
+
+# Models asked through llama-cpp-python's decision API: Nemotron 3.5 Decision and d1-2B.
+# d1-3B ("lfm2-d1") is asked in the prompt format above instead.
+_DECISION_API_TYPES = {
+    "mistral3.decision.type": "nvidia-nemotron-decision",
+    "lfm3.decision.type": "lfm3-d1",
+}
 
 _loaded_model: tuple[str, Any, Any] | None = None
 
@@ -209,7 +216,7 @@ class JevBackend:
 
 
 class LocalJev:
-    """Answers with a local GGUF model, one forward pass per question.
+    """Answers with a local GGUF model, one forward pass per question. d1-2B takes up to 16 questions in one pass.
 
     A d1, elephant-1 or Nemotron Decision model is asked in the prompt format it was tuned on.
     Other models get lettered options, noul as Yes/No.
@@ -224,8 +231,8 @@ class LocalJev:
             return [_d1_probabilities(llm, state, *question) for question in questions]
         if _is_elephant(llm):
             return [_elephant_probabilities(llm, state, *question) for question in questions]
-        if _is_nemotron(llm):
-            return _nemotron_probabilities(llm, state, questions)
+        if _uses_decision_api(llm):
+            return _decision_api_probabilities(llm, state, questions)
         answers = []
         for kind, question, criteria in questions:
             if kind == "noul":
@@ -514,11 +521,11 @@ def _elephant_probabilities(llm: Any, state: Any, kind: str, question: Any, crit
     return (weights / weights.sum()).tolist()
 
 
-def _is_nemotron(llm: Any) -> bool:
-    return llm.metadata.get("mistral3.decision.type") == "nvidia-nemotron-decision"
+def _uses_decision_api(llm: Any) -> bool:
+    return any(llm.metadata.get(key) == value for key, value in _DECISION_API_TYPES.items())
 
 
-def _nemotron_probabilities(llm: Any, state: Any, questions: list[tuple]) -> list[list[float]]:
+def _decision_api_probabilities(llm: Any, state: Any, questions: list[tuple]) -> list[list[float]]:
     """Asks through llama-cpp-python's decision API, which builds the prompt from the GGUF's "systemone" template.
 
     It also keeps control tokens spelled out in the state or a question from being read as control tokens.
@@ -537,7 +544,7 @@ def _nemotron_probabilities(llm: Any, state: Any, questions: list[tuple]) -> lis
     except (AttributeError, NotImplementedError) as error:
         # The method is missing from older builds, and rejects decision models it does not know.
         raise RuntimeError(
-            "This llama-cpp-python build cannot run Nemotron Decision models. See the README for the required version."
+            "This llama-cpp-python build cannot run this decision model. See the README for the required version."
         ) from error
     results = []
     for i, (kind, _, criteria) in enumerate(questions):
@@ -642,7 +649,7 @@ def _load_options(model_path: str) -> dict[str, Any]:
     llm = Llama(model_path=model_path, vocab_only=True, verbose=False)
     try:
         # Bidirectional attention needs each decode call to fit in one physical batch.
-        return {"n_ubatch": _N_CTX} if _is_elephant(llm) or _is_nemotron(llm) else {}
+        return {"n_ubatch": _N_CTX} if _is_elephant(llm) or _uses_decision_api(llm) else {}
     finally:
         llm.close()
 

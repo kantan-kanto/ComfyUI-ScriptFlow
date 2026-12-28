@@ -4,7 +4,7 @@ import pytest
 class FakeLlama:
     """Answers through a fake decision API. The load options and the request are visible to the tests."""
 
-    metadata = {"mistral3.decision.type": "nvidia-nemotron-decision", "tokenizer.chat_template": "template"}
+    metadata = {}
     opened = []
     requests = []
     answers = {}
@@ -26,9 +26,14 @@ class FakeLlama:
         pass
 
 
-@pytest.fixture
-def engine(scriptflow, monkeypatch, tmp_path):
+@pytest.fixture(
+    params=[("mistral3.decision.type", "nvidia-nemotron-decision"), ("lfm3.decision.type", "lfm3-d1")],
+    ids=["nemotron", "d1-2b"],
+)
+def engine(scriptflow, monkeypatch, tmp_path, request):
     backend = scriptflow.jev_backend
+    key, decision_type = request.param
+    monkeypatch.setattr(FakeLlama, "metadata", {key: decision_type, "tokenizer.chat_template": "template"})
     monkeypatch.setattr(FakeLlama, "opened", [])
     monkeypatch.setattr(FakeLlama, "requests", [])
     monkeypatch.setattr(backend, "_loaded_model", None)
@@ -37,7 +42,7 @@ def engine(scriptflow, monkeypatch, tmp_path):
     management = backend.comfy.model_management
     monkeypatch.setattr(management, "get_torch_device", lambda: "gpu", raising=False)
     monkeypatch.setattr(management, "free_memory", lambda size, device: None, raising=False)
-    path = tmp_path / "nemotron.gguf"
+    path = tmp_path / "decision.gguf"
     path.write_bytes(b"GGUF")
     return backend.LocalJev(str(path))
 
@@ -83,7 +88,7 @@ def test_model_is_loaded_with_the_whole_prompt_in_one_physical_batch(engine, mon
 def test_build_without_the_decision_api_stops_with_a_clear_error(engine, monkeypatch):
     monkeypatch.delattr(FakeLlama, "create_decision")
 
-    with pytest.raises(RuntimeError, match="cannot run Nemotron Decision models"):
+    with pytest.raises(RuntimeError, match="cannot run this decision model"):
         engine.ask("text", [("noul", "Q?", None)])
 
 
@@ -93,5 +98,12 @@ def test_build_that_does_not_know_the_model_stops_with_a_clear_error(engine, mon
 
     monkeypatch.setattr(FakeLlama, "create_decision", create_decision)
 
-    with pytest.raises(RuntimeError, match="cannot run Nemotron Decision models"):
+    with pytest.raises(RuntimeError, match="cannot run this decision model"):
         engine.ask("text", [("noul", "Q?", None)])
+
+
+def test_d1_3b_keeps_its_own_prompt_format(scriptflow):
+    model = FakeLlama()
+    model.metadata = {"lfm2.decision.type": "lfm2-d1"}
+
+    assert not scriptflow.jev_backend._uses_decision_api(model)

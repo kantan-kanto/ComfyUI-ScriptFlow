@@ -2,6 +2,15 @@
 
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
+## [Unreleased]
+
+- `MultiOutputScript (Jev)` runs local d1-2B GGUF models, Liquid AI's open-weight decision model released after d1-3B
+  - A GGUF whose `lfm3.decision.type` metadata is `lfm3-d1` (such as `LiquidAI/d1-2B-GGUF`) is asked in the prompt format stored in the GGUF, instead of the lettered-option approximation used for general local models
+  - Prompts longer than 512 tokens no longer stop with `llama_decode failed` on this model
+  - One forward pass for up to 16 questions about the same `state`; `jev.choice` and `jev.probabilities` take up to 255 options and `jev.score` takes 2 to 10 levels
+  - Text only, with the `state` and the questions of one pass limited to 8,192 tokens
+  - Needs a llama-cpp-python build that supports the model; tested with d1-2B Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build)
+
 ## [1.3.8] - 2026-12-28
 
 - `MultiOutputScript (Jev)` always asks the TypeSafe API for `jev-1.16.0`, and no longer reads the environment variable `TYPESAFE_DEFAULT_MODEL`

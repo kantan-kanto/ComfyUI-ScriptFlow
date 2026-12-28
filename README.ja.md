@@ -36,6 +36,7 @@ System One モデルはテキストを生成せず、1 回の高速な処理で�
 | --- | --- | --- | --- | --- |
 | [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) | Cloudflare | [ggml-org/Clef-Flash-GGUF](https://huggingface.co/ggml-org/Clef-Flash-GGUF) | JamePeng 版 0.4.2 以降 | Q8_0、0.4.2・0.4.10・0.4.11 |
 | [d1-3B](https://huggingface.co/LiquidAI/d1-3B) | Liquid AI | [LiquidAI/d1-3B-GGUF](https://huggingface.co/LiquidAI/d1-3B-GGUF) | LFM2 モデルを読み込めるビルド | Q8_0、0.4.2・0.4.11 |
+| [d1-2B](https://huggingface.co/LiquidAI/d1-2B) | Liquid AI | [LiquidAI/d1-2B-GGUF](https://huggingface.co/LiquidAI/d1-2B-GGUF) | LFM3 の d1 に対応した JamePeng 版（0.4.11 で動作） | Q8_0、0.4.11 |
 | [elephant-1](https://huggingface.co/baselabs/elephant-1) | Base Labs | [NiCr42/elephant-1-decision-GGUF](https://huggingface.co/NiCr42/elephant-1-decision-GGUF) | Qwen3.5 モデルを読み込めるビルド | Q8_0、0.4.11 |
 | [Nemotron 3.5 Decision 8B](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16) | NVIDIA | [dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF](https://huggingface.co/dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF) | Nemotron Decision に対応した JamePeng 版（0.4.11 で動作） | Q8_0、0.4.11 |
 
@@ -148,7 +149,8 @@ ov1, ov2 = (512, 384) if w >= h else (384, 512)
 - **TypeSafe API**（基本）：質問をインターネット経由で Jev に送ります。[長期サポート版](https://docs.typesafe.ai/models#long-term-support)の `jev-1.16.0` を使うため、TypeSafe が新しいモデルを出しても答えは変わりません。バージョンは固定です。SDK の環境変数 `TYPESAFE_DEFAULT_MODEL` を設定しても、このノードには影響しません。
 - **ローカル GGUF モデル**（フォールバック）：Jev API を使えない場合や、テキストを手元のマシンから出したくない場合に使います。汎用の指示追従型モデルで Jev 風の判断を近似するもので、[SemIf (OpenJev)](https://github.com/TheoLeeCJ/SemIf-OpenJev) の方式に従い、文字を割り当てた選択肢の次トークン確率を 1 回の順伝播で読み取ります。テキストは生成せず、ネットワークにも何も送りません。答えや確率は Jev とは異なります。
 - **ローカルの Clef モデル**：[Clef](https://huggingface.co/Cloudflare/clef-flash) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `general.architecture` が `clef` のモデルを、Clef として扱います。Clef の GGUF を選ぶと、上の近似の代わりにモデルの判断ヘッドを使い、同じ `state` についての質問すべてに 1 回の順伝播で答えます。`state` と質問を Clef の入力書式に並べ、判断ヘッドが出す選択肢ごとのスコアを、質問ごとに softmax で確率にします。文章は生成せず、ネットワークにも何も送信しません。答えと確率は Jev とは異なります。
-- **ローカルの d1 モデル**：[d1](https://huggingface.co/LiquidAI/d1-3B) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `lfm2.decision.type` が `lfm2-d1` のモデルを、d1 として扱います。d1 の GGUF を選ぶと、上の文字を割り当てた選択肢の代わりに、d1 が学習したプロンプト形式で質問します。答えは、d1 が学習した返答の次トークン確率から読み取ります。`jev.noul` では yes か no、`jev.choice` では選択肢のコード、`jev.score` では数字です。文章は生成せず、ネットワークにも何も送信しません。答えと確率は Jev とは異なります。
+- **ローカルの d1-3B モデル**：[d1-3B](https://huggingface.co/LiquidAI/d1-3B) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `lfm2.decision.type` が `lfm2-d1` のモデルを、d1-3B として扱います。d1-3B の GGUF を選ぶと、上の文字を割り当てた選択肢の代わりに、d1-3B が学習したプロンプト形式で質問します。答えは、d1-3B が学習した返答の次トークン確率から読み取ります。`jev.noul` では yes か no、`jev.choice` では選択肢のコード、`jev.score` では数字です。文章は生成せず、ネットワークにも何も送信しません。答えと確率は Jev とは異なります。
+- **ローカルの d1-2B モデル**：[d1-2B](https://huggingface.co/LiquidAI/d1-2B) は、d1-3B より後に公開された、アーキテクチャの違う d1 です。GGUF のメタデータ `lfm3.decision.type` が `lfm3-d1` のモデルを、d1-2B として扱います。この GGUF を選ぶと、llama-cpp-python の判断用 API を通じて、GGUF に含まれるプロンプト形式で質問します。同じ `state` についての質問は、16 問までを 1 回の順伝播で処理します。読み取る返答は d1-3B と同じです。テキストは生成せず、ネットワークにも何も送りません。答えや確率は Jev とは異なります。
 - **ローカルの elephant-1 モデル**：[elephant-1](https://huggingface.co/baselabs/elephant-1) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `qwen35.decision.type` が `openjev` のモデルを、elephant-1 として扱います。elephant-1 の GGUF を選ぶと、elephant-1 が学習したプロンプト形式で質問し、選択肢の文字の次トークン確率から答えを読み取ります。元のモデルと同じく、`state` を質問より先に処理します。テキストは生成せず、ネットワークにも何も送りません。答えや確率は Jev とは異なります。
 - **ローカルの Nemotron Decision モデル**：[Nemotron 3.5 Decision 8B](https://huggingface.co/nvidia/NVIDIA-Nemotron-3.5-Decision-8B-BF16) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `mistral3.decision.type` が `nvidia-nemotron-decision` のモデルを、Nemotron Decision として扱います。この GGUF を選ぶと、llama-cpp-python の判断用 API を通じて、GGUF に含まれるプロンプト形式で質問し、選択肢のコードの確率から答えを読み取ります。テキストは生成せず、ネットワークにも何も送りません。答えや確率は Jev とは異なります。
 
@@ -222,11 +224,12 @@ client.system_one(state=it1, questions={"q0": Noul(instructions="q1"), "q1": Nou
 
 注意：
 - TypeSafe API は `state` と質問をインターネット経由で送信します。外部に出せないテキストには使わないでください。
-- 汎用のローカルモデルは、質問 1 つにつき 1 回の順伝播で処理します（GPU 上の 4B〜9B モデルで約 1〜1.5 秒）。Clef モデルは、1 回のリクエストに含まれる質問すべてを 1 回の順伝播で処理します（Intel Arc の内蔵 GPU 上の Clef-Flash Q8_0 で、300 トークンのリクエストが約 3 秒）。d1 モデルは、質問 1 つにつき 1 回の順伝播で処理します（同じ GPU 上の d1-3B Q8_0 で約 0.5 秒）。elephant-1 モデルは、質問 1 つにつき `state` と質問の 2 回の順伝播で処理します（同じ GPU 上の elephant-1 Q8_0 で、短い `state` は約 3.5 秒、800 トークンでは約 7 秒）。Nemotron Decision モデルは、質問 1 つにつき 1 回の順伝播で処理します（同じ GPU 上の Nemotron 3.5 Decision 8B Q8_0 で、短い `state` は約 2 秒）。モデルは実行ごとに最初の質問で読み込まれ（数秒）、実行が終わるとアンロードされて、ワークフローの残りのために VRAM を解放します。
+- 汎用のローカルモデルは、質問 1 つにつき 1 回の順伝播で処理します（GPU 上の 4B〜9B モデルで約 1〜1.5 秒）。Clef モデルは、1 回のリクエストに含まれる質問すべてを 1 回の順伝播で処理します（Intel Arc の内蔵 GPU 上の Clef-Flash Q8_0 で、300 トークンのリクエストが約 3 秒）。d1-3B モデルは、質問 1 つにつき 1 回の順伝播で処理します（同じ GPU 上の Q8_0 で約 0.5 秒）。d1-2B モデルは、同じ `state` についての質問を 16 問まで 1 回の順伝播で処理します（同じ GPU 上の Q8_0 で、短い `state` は約 0.3 秒）。elephant-1 モデルは、質問 1 つにつき `state` と質問の 2 回の順伝播で処理します（同じ GPU 上の elephant-1 Q8_0 で、短い `state` は約 3.5 秒、800 トークンでは約 7 秒）。Nemotron Decision モデルは、質問 1 つにつき 1 回の順伝播で処理します（同じ GPU 上の Nemotron 3.5 Decision 8B Q8_0 で、短い `state` は約 2 秒）。モデルは実行ごとに最初の質問で読み込まれ（数秒）、実行が終わるとアンロードされて、ワークフローの残りのために VRAM を解放します。
 - ローカルモデルの確率は較正されておらず、モデルによって変わります。しきい値は実際の入力で試して決めてください。
 - Qwen3.5-9B での試験では、汎用のローカルモデルは、テキストから答えが決まらない質問に「No」と答えました。`jev.noul` の低い値は、「起こりにくい」ではなく「真だとは言えない」を表すことがあります。この2つを区別したい場合は、主張とその否定形の両方について聞くか、`jev.score` でパーセントの段階を選ばせてください。測定の結果とスクリプトの例は、[汎用のローカルモデルは、不確かな問いにどう答えるか](docs/local-model-uncertainty/README.ja.md) にあります。
-- ローカルモデルのプロンプトは 8,192 トークンまでです。汎用モデル、d1、elephant-1、Nemotron Decision では `state` と質問 1 つ、Clef では `state` と 1 回のリクエストの質問すべてがこの範囲に収まる必要があります。Clef はテキストのみに対応しています。
-- d1 モデルでは、`jev.choice` と `jev.probabilities` の選択肢は 2〜26 個、`jev.score` の段階は 2〜10 個です。画像には対応していません。
+- ローカルモデルのプロンプトは 8,192 トークンまでです。汎用モデル、d1-3B、elephant-1、Nemotron Decision では `state` と質問 1 つ、d1-2B では `state` と最大 16 問の質問、Clef では `state` と 1 回のリクエストの質問すべてがこの範囲に収まる必要があります。Clef はテキストのみに対応しています。
+- d1-3B モデルでは、`jev.choice` と `jev.probabilities` の選択肢は 2〜26 個、`jev.score` の段階は 2〜10 個です。画像には対応していません。
+- d1-2B モデルでは、`jev.choice` と `jev.probabilities` の選択肢は 255 個まで、`jev.score` の段階は 2〜10 個です。画像には対応していません。1 回の実行で同じ `state` に複数の質問をすると、確率が少し変わることがあります。試験では、`jev.score` のパーセントの段階は、低い順に並べた場合だけうまく働きました。
 - elephant-1 モデルでは、`jev.choice` と `jev.probabilities` の選択肢は 2〜26 個、`jev.score` の段階は 2〜26 個です。画像には対応していません。
 - Nemotron Decision モデルでは、`jev.choice` と `jev.probabilities` の選択肢は 2〜256 個、`jev.score` の段階は 2〜256 個です。画像には対応していません。
 - d1-3B での試験では、似た選択肢に確率が分かれ、1 つだけ性質の違う選択肢が最多になることがありました。アスペクト比の例では、縦長の 3 つの比率の合計が 0.49 だったのに対し、0.35 の `1:1` が選ばれました。選択肢がグループに分かれる場合は、`jev.probabilities` をグループごとに合計してから選んでください。
