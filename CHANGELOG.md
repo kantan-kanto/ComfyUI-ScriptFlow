@@ -11,8 +11,9 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
   - Text only, with the `state` and one question limited to 8,192 tokens
   - Needs a llama-cpp-python build with Nemotron Decision support; other builds stop with an error that says so
   - Tested with Nemotron 3.5 Decision 8B Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
-- Added Nemotron 3.5 Decision 8B results to the technical report `docs/local-model-uncertainty/` (English and Japanese)
-  - Its `jev.noul` values are low for uncertain statements; picking from six percentage ranges with `jev.score` shows the size of the probability from one question
+- Added Nemotron 3.5 Decision 8B and d1-3B results to the technical report `docs/local-model-uncertainty/` (English and Japanese)
+  - Nemotron's `jev.noul` values are low for uncertain statements; picking from six percentage ranges with `jev.score` shows the size of the probability from one question
+  - d1-3B often answers yes to both a statement and its negation, and `jev.score` does not show the size of a probability
 
 ## [1.3.6] - 2026-12-28
 
