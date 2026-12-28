@@ -245,6 +245,10 @@ class ClefJev:
         self.model_path = model_path
 
     def ask(self, state: Any, questions: list[tuple]) -> list[list[float]]:
+        # The decision head finds a question by its tokens. The options of a question without any
+        # would be scored as options of the question before it. A blank question gets a meaningless score.
+        if any(not _clef_render(question).strip() for _, question, _ in questions):
+            raise ValueError("A Clef model cannot answer an empty or blank question. Check the question text passed to jev.")
         llm = load_clef_model(self.model_path)
         options = [_clef_options(kind, criteria) for kind, _, criteria in questions]
 

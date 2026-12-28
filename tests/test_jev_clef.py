@@ -180,3 +180,14 @@ def test_clef_stops_when_llama_cpp_rejects_a_span_or_returns_no_score(ask, failu
     with pytest.raises(RuntimeError, match=message):
         ask(lib)
     assert lib.batch.freed
+
+
+@pytest.mark.parametrize("text", ["", " ", "\n\t", "\u3000"])
+@pytest.mark.parametrize("position", [0, 1, 3])
+@pytest.mark.parametrize(("kind", "criteria"), [("noul", None), ("choice", {"a": None, "b": None}), ("score", ["low", "high"])])
+def test_clef_rejects_an_empty_or_blank_question_at_any_position(ask, text, position, kind, criteria):
+    lib = SpanLib()
+    questions = [*QUESTIONS[:position], (kind, text, criteria), *QUESTIONS[position:]]
+    with pytest.raises(ValueError, match="cannot answer an empty or blank question"):
+        ask(lib, questions)
+    assert lib.batch is None
