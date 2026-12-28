@@ -67,10 +67,18 @@ _CLEF_NOUL_OPTIONS = [
     ("true", "The proposition is true or the answer is yes."),
     ("false", "The proposition is false or the answer is no."),
 ]
-# enum llama_decision_order: which tokens the decision head reads as a question of each type, or as an option
+# enum llama_pool_span_type (llama_decision_order before llama-cpp-python 0.4.10):
+# which tokens the decision head reads as a question of each type, or as an option
 _CLEF_ORDER_QUESTION = {"noul": 1, "choice": 2, "score": 3}
 _CLEF_ORDER_OPTION = 4
-# llama_batch_ext_set_decision_order is exported with C++ linkage: MSVC name, then Itanium (macOS, Linux)
+# llama-cpp-python 0.4.10 and later mark each question and option as a numbered span and read scores by span.
+_CLEF_SPAN_FUNCTIONS = (
+    "llama_batch_ext_set_pool_span",
+    "llama_batch_ext_set_pool_span_type",
+    "llama_get_embeddings_pool_span",
+)
+# Older builds mark each token with llama_batch_ext_set_decision_order instead, which has no Python binding.
+# It is exported with C++ linkage: MSVC name, then Itanium (macOS, Linux)
 _CLEF_SET_ORDER_SYMBOLS = (
     "?llama_batch_ext_set_decision_order@@YA_NPEAUllama_batch_ext@@HW4llama_decision_order@@@Z",
     "__Z34llama_batch_ext_set_decision_orderP15llama_batch_exti20llama_decision_order",
@@ -243,11 +251,16 @@ class ClefJev:
         # The pieces are tokenized one by one, as in training.
         tokens: list[int] = []
         orders: list[int] = []
+        spans: list[int] = []  # number of the question or option each token belongs to, 0 if none
+        span_types: list[int] = []  # type of span 1, 2, ...
 
         def add(text: str, order: int = 0) -> None:
             piece = llm.tokenize(text.encode("utf-8"), add_bos=False, special=True)
             tokens.extend(piece)
             orders.extend([order] * len(piece))
+            if order and piece:
+                span_types.append(order)
+            spans.extend([len(span_types) if order else 0] * len(piece))
 
         add(f"<|im_start|>system\n{_CLEF_SYSTEM}<|im_end|>\n<|im_start|>user\nSTATE:\n")
         add(_clef_render(state))
@@ -268,29 +281,42 @@ class ClefJev:
         if len(tokens) > llm.n_ctx():
             raise ValueError(f"Jev prompt is {len(tokens)} tokens, over the {llm.n_ctx()} token context")
 
-        set_order = _clef_set_order_function()
+        use_spans = all(hasattr(llama_lib, name) for name in _CLEF_SPAN_FUNCTIONS)
+        set_order = None if use_spans else _clef_set_order_function()
         llama_memory_clear(llama_get_memory(llm.ctx), True)
         batch = llama_lib.llama_batch_ext_init(llm.ctx)
         try:
-            for index, (token, order) in enumerate(zip(tokens, orders)):
+            if use_spans:
+                for span, span_type in enumerate(span_types, 1):
+                    if not llama_lib.llama_batch_ext_set_pool_span_type(batch, span, span_type):
+                        raise RuntimeError("llama.cpp rejected a question or option of the Jev prompt")
+            for index, (token, order, span) in enumerate(zip(tokens, orders, spans)):
                 llama_lib.llama_batch_ext_add_token(batch, 0, token)
                 llama_lib.llama_batch_ext_set_pos(batch, index, ctypes.byref(llama_lib.llama_pos(index)))
                 llama_lib.llama_batch_ext_set_output_embd(batch, index, True)
-                if order:
+                if span and use_spans:
+                    if not llama_lib.llama_batch_ext_set_pool_span(batch, index, span):
+                        raise RuntimeError("llama.cpp rejected a question or option of the Jev prompt")
+                elif order:
                     set_order(batch, index, order)
             if llama_lib.llama_process(llm.ctx, _LLAMA_PROCESS_TYPE_DECODE, batch) != 0:
                 raise RuntimeError("llama_process failed for the Jev prompt")
         finally:
             llama_lib.llama_batch_ext_free(batch)
 
-        # Row i of the embeddings output holds the score of option i, counted across the questions.
+        if use_spans:
+            option_spans = [span for span, span_type in enumerate(span_types, 1) if span_type == _CLEF_ORDER_OPTION]
+            outputs = [llama_lib.llama_get_embeddings_pool_span(llm.ctx, span) for span in option_spans]
+        else:
+            # Row i of the embeddings output holds the score of option i, counted across the questions.
+            # Builds with spans leave these rows at 0 without an error.
+            outputs = [llama_lib.llama_get_embeddings_ith(llm.ctx, row) for row in range(sum(map(len, options)))]
+        if not all(outputs):
+            raise RuntimeError("The Clef model returned no score for an option")
         results = []
         row = 0
         for (kind, _, criteria), question_options in zip(questions, options):
-            scores = np.array(
-                [llama_lib.llama_get_embeddings_ith(llm.ctx, row + i)[0] for i in range(len(question_options))],
-                dtype=np.float64,
-            )
+            scores = np.array([output[0] for output in outputs[row : row + len(question_options)]], dtype=np.float64)
             row += len(question_options)
             if np.isnan(scores).any():
                 raise RuntimeError("The Clef model could not evaluate the questions")

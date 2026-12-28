@@ -11,6 +11,10 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
   - Two forward passes per question, one for the `state` and one for the question; `jev.choice` and `jev.probabilities` take 2 to 26 options and `jev.score` takes 2 to 26 levels
   - Text only, with the `state` and one question limited to 8,192 tokens
   - Tested with elephant-1 Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
+- `MultiOutputScript (Jev)` runs local Clef GGUF models again with llama-cpp-python 0.4.10 and later
+  - These versions replaced the llama.cpp functions that Clef's decision head is read through, so every question to a Clef model stopped with `This llama-cpp-python build cannot run Clef models`
+  - Older builds from 0.4.2 keep working, and the answers are the same apart from small rounding differences
+  - Tested with Clef-Flash Q8_0 and llama-cpp-python 0.4.2, 0.4.10 and 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
 - Added elephant-1 results to the technical report `docs/local-model-uncertainty/` (English and Japanese), with the scripts that measure a local model and calculate the results
   - elephant-1 also returns low `jev.noul` values for 50/50 statements; picking a percentage level with `jev.score` brings them near 0.5
 
