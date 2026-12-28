@@ -368,6 +368,7 @@ class TypeSafeJev:
 
     def __init__(self, client: Any):
         self.client = client
+        self.models: set[str] = set()  # the versioned names of the models that answered
 
     def ask(self, state: Any, questions: list[tuple]) -> list[list[float]]:
         typed = {}
@@ -378,7 +379,9 @@ class TypeSafeJev:
                 typed[f"q{i}"] = Choice(instructions=question, criteria=criteria)
             else:
                 typed[f"q{i}"] = Score(instructions=question, criteria=criteria)
-        answers = self.client.system_one(state=state, questions=typed).answers
+        response = self.client.system_one(state=state, questions=typed)
+        self.models.add(response.model)
+        answers = response.answers
         results = []
         for i, (kind, _, criteria) in enumerate(questions):
             answer = answers[f"q{i}"]

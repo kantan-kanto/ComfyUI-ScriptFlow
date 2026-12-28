@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import datetime
 import math
+import os
 import random
 from pathlib import Path
 from typing import Any, Dict
@@ -34,6 +35,9 @@ _DEFAULT_MAX_CALL_DEPTH = 32
 _MAX_RANGE_SIZE = 10000
 _API_KEY_PATH = Path(__file__).resolve().parent / "api_key.txt"
 _TYPESAFE_API = "TypeSafe API"
+# A long-term support release. An alias such as jev-latest moves to newer releases, which changes the answers.
+_TYPESAFE_MODEL = "jev-1.16.0"
+_TYPESAFE_MODEL_ENV = "TYPESAFE_DEFAULT_MODEL"  # the SDK's own variable, which a model passed to the client would override
 
 _BLOCKED_AST_NODES = (
     ast.Import,
@@ -968,9 +972,10 @@ def _run_jev_script(code: str, jev: JevBackend, inputs: tuple):
                     raise
                 jev.flush()
     finally:
+        models = ", ".join(sorted(getattr(jev.engine, "models", ())))
         print(
             f"[ComfyUI-ScriptFlow] Jev requests: {jev.requests}, states: {len(jev.states)}, "
-            f"questions: {jev.questions}, responses: {jev.responses}"
+            f"questions: {jev.questions}, responses: {jev.responses}" + (f", model: {models}" if models else "")
         )
 
 
@@ -986,7 +991,8 @@ def _typesafe_client() -> Any:
         raise EnvironmentError(
             f'API key is not set in "{_API_KEY_PATH}"\nPlease add your TypeSafe API key to this file.'
         )
-    return TypeSafeClient(api_key=api_key)
+    model = os.environ.get(_TYPESAFE_MODEL_ENV, "").strip() or _TYPESAFE_MODEL
+    return TypeSafeClient(api_key=api_key, model=model)
 
 
 def _run_script(

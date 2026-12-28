@@ -1,5 +1,6 @@
 import contextlib
 import random
+import types
 
 import pytest
 
@@ -251,8 +252,9 @@ def test_unknown_model_is_rejected(scriptflow, monkeypatch):
 
 
 class FakeClient:
-    def __init__(self, api_key):
+    def __init__(self, api_key, model):
         self.api_key = api_key
+        self.model = model
 
 
 def test_typesafe_client_reads_the_stripped_key_from_the_key_file(scriptflow, monkeypatch, tmp_path):
@@ -285,3 +287,43 @@ def test_typesafe_client_without_the_sdk_is_an_error(scriptflow, monkeypatch):
 
     with pytest.raises(RuntimeError, match="typesafe-sdk is not installed"):
         scriptflow._typesafe_client()
+
+
+@pytest.mark.parametrize(
+    ("variable", "model"),
+    [(None, "jev-1.16.0"), (" ", "jev-1.16.0"), ("jev-latest", "jev-latest")],
+    ids=["unset", "blank", "set"],
+)
+def test_typesafe_client_pins_the_lts_model_unless_the_sdk_variable_names_one(
+    scriptflow, monkeypatch, tmp_path, variable, model
+):
+    key_file = tmp_path / "api_key.txt"
+    key_file.write_text("test-key", encoding="utf-8")
+    monkeypatch.setattr(scriptflow, "_API_KEY_PATH", key_file)
+    monkeypatch.setattr(scriptflow, "TypeSafeClient", FakeClient)
+    if variable is None:
+        monkeypatch.delenv("TYPESAFE_DEFAULT_MODEL", raising=False)
+    else:
+        monkeypatch.setenv("TYPESAFE_DEFAULT_MODEL", variable)
+
+    assert scriptflow._typesafe_client().model == model
+
+
+def test_run_summary_names_the_model_that_answered_through_the_api(scriptflow, monkeypatch, capsys):
+    def system_one(state, questions):
+        return types.SimpleNamespace(model="jev-1.16.0", answers={"q0": types.SimpleNamespace(noul=0.75)})
+
+    monkeypatch.setattr(scriptflow.jev_backend, "Noul", lambda instructions: instructions, raising=False)
+    engine = scriptflow.TypeSafeJev(types.SimpleNamespace(system_one=system_one))
+    jev = scriptflow.JevBackend(engine, 8, True)
+
+    result = scriptflow._run_jev_script("ot1 = str(jev.noul(it1, 'q'))", jev, ("state", None, None, None, None, None))
+
+    assert result[0] == "0.75"
+    assert capsys.readouterr().out.endswith("questions: 1, responses: 1, model: jev-1.16.0\n")
+
+
+def test_run_summary_names_no_model_for_a_local_engine(scriptflow, capsys):
+    run_jev(scriptflow, "ot1 = str(jev.noul(it1, 'q'))", {("noul", "q"): [0.5]})
+
+    assert capsys.readouterr().out.endswith("responses: 1\n")

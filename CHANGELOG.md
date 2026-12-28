@@ -18,6 +18,11 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 - `MultiOutputScript (Jev)` stops with an error when a local Clef model is asked an empty question or one with only whitespace
   - An empty question sent together with others could return a plausible but meaningless value, because its options were scored as options of the question before it; a question with only whitespace also returned a meaningless value
   - Other local models and the TypeSafe API are unchanged
+- `MultiOutputScript (Jev)` asks the TypeSafe API for `jev-1.16.0`, TypeSafe's first long-term support model, instead of `jev-latest`
+  - Answers no longer change when TypeSafe points `jev-latest` to a newer release; TypeSafe supports `jev-1.16.0` until at least December 16, 2028
+  - `jev-latest` pointed to `jev-1.14.0` at the time of this change, so answers and probabilities can shift; check scripts with a tuned threshold
+  - Set the environment variable `TYPESAFE_DEFAULT_MODEL` before starting ComfyUI to use another version, such as `jev-1.14.0` or `jev-latest`
+  - The run summary in the console ends with the version that answered
 - Added elephant-1 results to the technical report `docs/local-model-uncertainty/` (English and Japanese), with the scripts that measure a local model and calculate the results
   - elephant-1 also returns low `jev.noul` values for 50/50 statements; picking a percentage level with `jev.score` brings them near 0.5
 
