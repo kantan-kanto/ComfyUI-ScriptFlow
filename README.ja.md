@@ -3,7 +3,7 @@
 
 ---
 
-**Version:** 1.3.6
+**Version:** 1.3.7
 **License:** GPL-3.0
 
 System One の判断モデルを使える、安全な Python 風スクリプトノードです。
@@ -785,8 +785,7 @@ You should have received a copy of the GNU General Public License along with thi
 
 詳しいバージョン履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
-### 現在のバージョン：1.3.6
-- `MultiOutputScript (Jev)` が、ローカルの elephant-1 の GGUF モデル（Base Labs のオープンウェイトの判断モデル）を動かせるように。elephant-1 が学習したプロンプト形式で質問する
-- TypeSafe API では、`jev-latest` の代わりに長期サポート版の `jev-1.16.0` を使うように
-- ローカルの Clef モデルが llama-cpp-python 0.4.10 以降でも再び動くように。空の質問にはエラーで止まる
-- 対応しているオープンウェイトモデルの一覧を README に追加
+### 現在のバージョン：1.3.7
+- `MultiOutputScript (Jev)` が、ローカルの Nemotron 3.5 Decision の GGUF モデル（NVIDIA のオープンウェイトの判断モデル）を動かせるように。GGUF に含まれるプロンプト形式で質問する
+- このモデルで、512 トークンを超えるプロンプトがエラーで止まらないように
+- ローカルモデルが不確かな問いにどう答えるかの報告に、Nemotron と d1 の結果を追加
