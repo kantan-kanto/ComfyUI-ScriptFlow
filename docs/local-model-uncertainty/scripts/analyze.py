@@ -1,6 +1,6 @@
 """Prints the metrics of section 2.4 of the report for every model in data/.
 
-    python analyze.py [MODEL ...]      (jev, clef_flash, qwen35, elephant; default: all)
+    python analyze.py [MODEL ...]      (jev, clef_flash, qwen35, elephant, nemotron; default: all)
 """
 
 import json
@@ -90,7 +90,7 @@ def classify(values):
 
 
 def main():
-    for model in sys.argv[1:] or ("jev", "clef_flash", "qwen35", "elephant"):
+    for model in sys.argv[1:] or ("jev", "clef_flash", "qwen35", "elephant", "nemotron"):
         print(f"\n===== {model}")
         values = load(model)
         for name, answers in values.items():
