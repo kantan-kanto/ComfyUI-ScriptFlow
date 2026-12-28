@@ -80,7 +80,7 @@ message text:
 
 ## Accepted Survivors
 
-A full run of `__init__.py` as released in v1.3.8, with the tests of
+A full run of `__init__.py` as released in v1.3.9, with the tests of
 2026-12-28, had 200 survivors of 2188 mutants (score 88.6%; 434 skipped by the
 type check). They are of these kinds:
 

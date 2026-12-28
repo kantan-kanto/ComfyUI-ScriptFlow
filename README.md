@@ -1,7 +1,7 @@
 # ComfyUI-ScriptFlow
 [en | [ja](README.ja.md)]
 
-**Version:** 1.3.8
+**Version:** 1.3.9
 **License:** GPL-3.0
 
 Safe Python-like script node for ComfyUI with a System One decision model.
@@ -812,7 +812,12 @@ You should have received a copy of the GNU General Public License along with thi
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.3.8
+### Current Version: 1.3.9
+- `MultiOutputScript (Jev)` runs local d1-2B GGUF models (Liquid AI's open-weight decision model released after d1-3B), asking up to 16 questions about one `state` in one forward pass
+- Prompts longer than 512 tokens no longer stop with an error on this model
+- The report on how local models answer uncertain questions includes d1-2B results
+
+### Version 1.3.8
 - `MultiOutputScript (Jev)` always asks the TypeSafe API for `jev-1.16.0`, and no longer reads the environment variable `TYPESAFE_DEFAULT_MODEL`
 
 ### Version 1.3.7

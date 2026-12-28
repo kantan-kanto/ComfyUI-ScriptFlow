@@ -3,7 +3,7 @@
 
 ---
 
-**Version:** 1.3.8
+**Version:** 1.3.9
 **License:** GPL-3.0
 
 System One の判断モデルを使える、安全な Python 風スクリプトノードです。
@@ -788,7 +788,12 @@ You should have received a copy of the GNU General Public License along with thi
 
 詳しいバージョン履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
-### 現在のバージョン：1.3.8
+### 現在のバージョン：1.3.9
+- `MultiOutputScript (Jev)` が、ローカルの d1-2B の GGUF モデル（d1-3B より後に公開された、Liquid AI のオープンウェイトの判断モデル）を動かせるように。同じ `state` についての質問を、16 問まで 1 回の順伝播で処理する
+- このモデルで、512 トークンを超えるプロンプトがエラーで止まらないように
+- ローカルモデルが不確かな問いにどう答えるかの報告に、d1-2B の結果を追加
+
+### バージョン 1.3.8
 - `MultiOutputScript (Jev)` は、TypeSafe API に常に `jev-1.16.0` で質問するように。環境変数 `TYPESAFE_DEFAULT_MODEL` は読まなくなった
 
 ### バージョン 1.3.7

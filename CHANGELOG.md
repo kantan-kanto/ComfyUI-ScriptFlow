@@ -2,7 +2,7 @@
 
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
-## [Unreleased]
+## [1.3.9] - 2026-12-28
 
 - `MultiOutputScript (Jev)` runs local d1-2B GGUF models, Liquid AI's open-weight decision model released after d1-3B
   - A GGUF whose `lfm3.decision.type` metadata is `lfm3-d1` (such as `LiquidAI/d1-2B-GGUF`) is asked in the prompt format stored in the GGUF, instead of the lettered-option approximation used for general local models
