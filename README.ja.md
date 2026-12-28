@@ -3,7 +3,7 @@
 
 ---
 
-**Version:** 1.3.5
+**Version:** 1.3.6
 **License:** GPL-3.0
 
 System One の判断モデルを使える、安全な Python 風スクリプトノードです。
@@ -25,6 +25,25 @@ else:
 System One モデルはテキストを生成せず、1 回の高速な処理で確率として答えを返します。そのため、答えをそのままワークフローの判断に使えます。
 
 複数の入出力により、計算・論理判断・テキスト編集・条件分岐・解像度の選択・ファイル名の生成などを 1 つのノードで扱えます。これまで複数の基本ノードを組み合わせていた処理をまとめられます。スクリプトは制限付きのインタープリタで実行され、ファイルや OS にはアクセスしません。
+
+## 対応しているオープンウェイトモデル
+
+`MultiOutputScript (Jev)` は、次のモデルを GGUF ファイルとしてローカルで動かせます。この場合、TypeSafe API は使いません。
+
+**判断モデル**：Yes/No・選択・スコアの質問に答えるために作られたモデルです。それぞれ専用の形式で質問します。
+
+| モデル | 開発元 | 使用する GGUF | llama-cpp-python | 動作確認 |
+| --- | --- | --- | --- | --- |
+| [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) | Cloudflare | [ggml-org/Clef-Flash-GGUF](https://huggingface.co/ggml-org/Clef-Flash-GGUF) | JamePeng 版 0.4.2 以降 | Q8_0、0.4.2・0.4.10・0.4.11 |
+| [d1-3B](https://huggingface.co/LiquidAI/d1-3B) | Liquid AI | [LiquidAI/d1-3B-GGUF](https://huggingface.co/LiquidAI/d1-3B-GGUF) | LFM2 モデルを読み込めるビルド | Q8_0、0.4.2・0.4.11 |
+| [elephant-1](https://huggingface.co/baselabs/elephant-1) | Base Labs | [NiCr42/elephant-1-decision-GGUF](https://huggingface.co/NiCr42/elephant-1-decision-GGUF) | Qwen3.5 モデルを読み込めるビルド | Q8_0、0.4.11 |
+
+**汎用モデル**：チャットテンプレート（`tokenizer.chat_template` メタデータ）を含む指示追従型（instruction-tuned）の GGUF を、近似として使えます。次のモデルで動作を確認しています。
+
+- Qwen3.5-9B（Q8_0）
+- Gemma-4-E4B（Q8）
+
+判断モデルは、Windows（Intel Arc、SYCL ビルド）と JamePeng 版で動作を確認しています。Linux と macOS では未確認です。セットアップは[ローカルモデル](#ローカルモデルフォールバックを使う場合)を参照してください。
 
 ## インストール
 
@@ -53,11 +72,11 @@ System One モデルはテキストを生成せず、1 回の高速な処理で�
 
 #### ローカルモデル（フォールバック）を使う場合
 
-- ComfyUI を実行している Python 環境に [llama-cpp-python](https://github.com/JamePeng/llama-cpp-python) をインストールします。JamePeng 版と、本家の [abetlen/llama-cpp-python](https://github.com/abetlen/llama-cpp-python) 0.3.35 で動作を確認しています。
-- 指示追従型（instruction-tuned）の GGUF モデルを `ComfyUI/models/LLM`（または `models/text_encoders`）に置きます。GGUF にはチャットテンプレート（`tokenizer.chat_template` メタデータ）が含まれている必要があります。ほとんどの指示追従型 GGUF には含まれています。Qwen3.5-9B Q8_0 と Gemma-4-E4B Q8 で動作を確認しています。
-- Cloudflare のオープンウェイトの判断モデル [Clef](https://huggingface.co/Cloudflare/clef-flash) を使う場合は、llama.cpp ネイティブ形式の Clef の GGUF（[ggml-org/Clef-Flash-GGUF](https://huggingface.co/ggml-org/Clef-Flash-GGUF) など）を同じフォルダに置きます。JamePeng 版の llama-cpp-python 0.4.2 以降が必要です。通常のチャットモデルとして変換された Clef の GGUF は汎用モデルとして扱われ、Clef の判断ヘッドは使われません。Windows（Intel Arc、SYCL ビルド）の Clef-Flash Q8_0 と llama-cpp-python 0.4.2、0.4.10、0.4.11 で動作を確認しています。Linux と macOS では未確認です。
-- Liquid AI のオープンウェイトの判断モデル [d1](https://huggingface.co/LiquidAI/d1-3B) を使う場合は、d1 の GGUF（[LiquidAI/d1-3B-GGUF](https://huggingface.co/LiquidAI/d1-3B-GGUF) など）を同じフォルダに置きます。LFM2 モデルを読み込める llama-cpp-python が必要です。`mmproj` ファイルは不要です。Windows（Intel Arc、SYCL ビルド）の d1-3B Q8_0 と JamePeng 版の llama-cpp-python 0.4.2 で動作を確認しています。Linux と macOS では未確認です。
-- Base Labs のオープンウェイトの判断モデル [elephant-1](https://huggingface.co/baselabs/elephant-1) を使う場合は、判断用のメタデータを含む elephant-1 の GGUF（[NiCr42/elephant-1-decision-GGUF](https://huggingface.co/NiCr42/elephant-1-decision-GGUF) など）を同じフォルダに置きます。Qwen3.5 モデルを読み込める llama-cpp-python が必要です。`mmproj` ファイルは不要です。このメタデータがない elephant-1 の GGUF は、汎用モデルとして扱います。Windows（Intel Arc、SYCL ビルド）の elephant-1 Q8_0 と llama-cpp-python 0.4.11 で動作を確認しています。Linux と macOS では未確認です。
+- ComfyUI を実行している Python 環境に [llama-cpp-python](https://github.com/JamePeng/llama-cpp-python) をインストールします。JamePeng 版と、本家の [abetlen/llama-cpp-python](https://github.com/abetlen/llama-cpp-python) 0.3.35 で動作を確認しています。モデルによっては新しいビルドが必要です。[対応しているオープンウェイトモデル](#対応しているオープンウェイトモデル)を参照してください。
+- 対応しているモデルの GGUF ファイルを `ComfyUI/models/LLM`（または `models/text_encoders`）に置きます。`mmproj` ファイルは不要です。
+- 判断モデルには、表にある GGUF か、同じ方法で変換した GGUF を使ってください。次の GGUF は汎用モデルとして扱われ、判断モデル専用の形式は使われません。
+  - llama.cpp ネイティブ形式ではなく、通常のチャットモデルとして変換された Clef の GGUF
+  - 判断用のメタデータがない elephant-1 の GGUF
 
 ## 主な機能
 - 複数の入力：数値とテキストの入力を自由に組み合わせられます。
@@ -763,6 +782,8 @@ You should have received a copy of the GNU General Public License along with thi
 
 詳しいバージョン履歴は [CHANGELOG.md](CHANGELOG.md) を参照してください。
 
-### 現在のバージョン：1.3.5
-- `MultiOutputScript (Jev)` が、ローカルの d1 の GGUF モデル（Liquid AI のオープンウェイトの判断モデル）を動かせるように。d1 が学習したプロンプト形式で質問する
-- Jev、Clef-Flash、汎用のローカルモデルが、答えを知りようのない問いにどう答えるかを調べた技術レポートを追加
+### 現在のバージョン：1.3.6
+- `MultiOutputScript (Jev)` が、ローカルの elephant-1 の GGUF モデル（Base Labs のオープンウェイトの判断モデル）を動かせるように。elephant-1 が学習したプロンプト形式で質問する
+- TypeSafe API では、`jev-latest` の代わりに長期サポート版の `jev-1.16.0` を使うように
+- ローカルの Clef モデルが llama-cpp-python 0.4.10 以降でも再び動くように。空の質問にはエラーで止まる
+- 対応しているオープンウェイトモデルの一覧を README に追加

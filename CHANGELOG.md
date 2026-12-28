@@ -3,7 +3,7 @@
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
 
-## [Unreleased]
+## [1.3.6] - 2026-12-28
 
 - `MultiOutputScript (Jev)` runs local elephant-1 GGUF models, Base Labs' open-weight decision model
   - A GGUF whose `qwen35.decision.type` metadata is `openjev` (such as `NiCr42/elephant-1-decision-GGUF`) is asked in the prompt format elephant-1 was tuned on, instead of the lettered-option approximation used for general local models
@@ -25,6 +25,7 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
   - The run summary in the console ends with the version that answered
 - Added elephant-1 results to the technical report `docs/local-model-uncertainty/` (English and Japanese), with the scripts that measure a local model and calculate the results
   - elephant-1 also returns low `jev.noul` values for 50/50 statements; picking a percentage level with `jev.score` brings them near 0.5
+- `README.md` and `README.ja.md` list the supported open-weight models in one table, with the GGUF and the llama-cpp-python version each one needs
 
 
 ## [1.3.5] - 2026-10-12

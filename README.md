@@ -1,7 +1,7 @@
 # ComfyUI-ScriptFlow
 [en | [ja](README.ja.md)]
 
-**Version:** 1.3.5
+**Version:** 1.3.6
 **License:** GPL-3.0
 
 Safe Python-like script node for ComfyUI with a System One decision model.
@@ -23,6 +23,25 @@ else:
 A System One model answers with probabilities in a single fast pass instead of generating text, so the answer can drive workflow logic directly.
 
 Multiple inputs and outputs let one node handle math, logic, text editing, conditional routing, resolution selection, filename generation, and more — work that previously took several basic nodes. Scripts run in a restricted interpreter with no file or OS access.
+
+## Supported Open-Weight Models
+
+`MultiOutputScript (Jev)` runs these models locally as GGUF files, without the TypeSafe API.
+
+**Decision models** — made for yes/no, choice and score questions, and asked in their own format:
+
+| Model | Developer | GGUF to use | llama-cpp-python | Tested with |
+| --- | --- | --- | --- | --- |
+| [Clef-Flash](https://huggingface.co/Cloudflare/clef-flash) | Cloudflare | [ggml-org/Clef-Flash-GGUF](https://huggingface.co/ggml-org/Clef-Flash-GGUF) | JamePeng fork 0.4.2 or later | Q8_0; 0.4.2, 0.4.10, 0.4.11 |
+| [d1-3B](https://huggingface.co/LiquidAI/d1-3B) | Liquid AI | [LiquidAI/d1-3B-GGUF](https://huggingface.co/LiquidAI/d1-3B-GGUF) | A build that loads LFM2 models | Q8_0; 0.4.2, 0.4.11 |
+| [elephant-1](https://huggingface.co/baselabs/elephant-1) | Base Labs | [NiCr42/elephant-1-decision-GGUF](https://huggingface.co/NiCr42/elephant-1-decision-GGUF) | A build that loads Qwen3.5 models | Q8_0; 0.4.11 |
+
+**General models** — any instruction-tuned GGUF with a chat template (`tokenizer.chat_template` metadata), used as an approximation. Tested with:
+
+- Qwen3.5-9B (Q8_0)
+- Gemma-4-E4B (Q8)
+
+The decision models were tested on Windows (Intel Arc, SYCL build) with the JamePeng fork; Linux and macOS are untested. See [Local models](#local-models-fallback) for the setup.
 
 ## Installation
 
@@ -51,11 +70,11 @@ The `MultiOutputScript` and `centi` nodes need no extra packages. `MultiOutputSc
 
 #### Local models (fallback)
 
-- Install [llama-cpp-python](https://github.com/JamePeng/llama-cpp-python) in the Python environment that runs ComfyUI. Tested with the JamePeng fork and the upstream [abetlen/llama-cpp-python](https://github.com/abetlen/llama-cpp-python) 0.3.35.
-- Put an instruction-tuned GGUF model in `ComfyUI/models/LLM` (or `models/text_encoders`). The GGUF must include a chat template (`tokenizer.chat_template` metadata), as most instruction-tuned GGUFs do. Tested with Qwen3.5-9B Q8_0 and Gemma-4-E4B Q8.
-- To use [Clef](https://huggingface.co/Cloudflare/clef-flash), Cloudflare's open-weight decision model, put a Clef GGUF in the llama.cpp native format, such as [ggml-org/Clef-Flash-GGUF](https://huggingface.co/ggml-org/Clef-Flash-GGUF), in the same folder. It needs the JamePeng fork of llama-cpp-python 0.4.2 or later. A Clef GGUF converted as an ordinary chat model is treated as a general model and does not use Clef's decision head. Tested with Clef-Flash Q8_0 and llama-cpp-python 0.4.2, 0.4.10 and 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested.
-- To use [d1](https://huggingface.co/LiquidAI/d1-3B), Liquid AI's open-weight decision model, put a d1 GGUF, such as [LiquidAI/d1-3B-GGUF](https://huggingface.co/LiquidAI/d1-3B-GGUF), in the same folder. It needs a llama-cpp-python build that loads LFM2 models. The `mmproj` file is not needed. Tested with d1-3B Q8_0 and the JamePeng fork of llama-cpp-python 0.4.2 on Windows (Intel Arc, SYCL build); Linux and macOS are untested.
-- To use [elephant-1](https://huggingface.co/baselabs/elephant-1), Base Labs' open-weight decision model, put an elephant-1 GGUF with decision metadata, such as [NiCr42/elephant-1-decision-GGUF](https://huggingface.co/NiCr42/elephant-1-decision-GGUF), in the same folder. It needs a llama-cpp-python build that loads Qwen3.5 models. The `mmproj` file is not needed. An elephant-1 GGUF without this metadata is treated as a general model. Tested with elephant-1 Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested.
+- Install [llama-cpp-python](https://github.com/JamePeng/llama-cpp-python) in the Python environment that runs ComfyUI. Tested with the JamePeng fork and the upstream [abetlen/llama-cpp-python](https://github.com/abetlen/llama-cpp-python) 0.3.35. Some models need a newer build; see [Supported Open-Weight Models](#supported-open-weight-models).
+- Put the GGUF file of a supported model in `ComfyUI/models/LLM` (or `models/text_encoders`). `mmproj` files are not needed.
+- Use the GGUF listed for each decision model, or one converted the same way. These are treated as general models and lose the decision model's own format:
+  - a Clef GGUF converted as an ordinary chat model instead of the llama.cpp native format
+  - an elephant-1 GGUF without decision metadata
 
 ## Key Features
 - Multiple inputs: freely combine numeric and text inputs.
@@ -787,6 +806,8 @@ You should have received a copy of the GNU General Public License along with thi
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.3.5
-- `MultiOutputScript (Jev)` runs local d1 GGUF models (Liquid AI's open-weight decision model), asking each question in the prompt format d1 was tuned on
-- Added a technical report on how Jev, Clef-Flash, and a general local model answer questions whose answer cannot be known
+### Current Version: 1.3.6
+- `MultiOutputScript (Jev)` runs local elephant-1 GGUF models (Base Labs' open-weight decision model), asking each question in the prompt format elephant-1 was tuned on
+- The TypeSafe API backend uses `jev-1.16.0`, TypeSafe's long-term support model, instead of `jev-latest`
+- Local Clef models run again with llama-cpp-python 0.4.10 and later, and stop with an error on an empty question
+- The README lists the supported open-weight models
