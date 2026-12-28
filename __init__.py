@@ -11,7 +11,6 @@ from __future__ import annotations
 import ast
 import datetime
 import math
-import os
 import random
 from pathlib import Path
 from typing import Any, Dict
@@ -37,7 +36,6 @@ _API_KEY_PATH = Path(__file__).resolve().parent / "api_key.txt"
 _TYPESAFE_API = "TypeSafe API"
 # A long-term support release. An alias such as jev-latest moves to newer releases, which changes the answers.
 _TYPESAFE_MODEL = "jev-1.16.0"
-_TYPESAFE_MODEL_ENV = "TYPESAFE_DEFAULT_MODEL"  # the SDK's own variable, which a model passed to the client would override
 
 _BLOCKED_AST_NODES = (
     ast.Import,
@@ -991,8 +989,7 @@ def _typesafe_client() -> Any:
         raise EnvironmentError(
             f'API key is not set in "{_API_KEY_PATH}"\nPlease add your TypeSafe API key to this file.'
         )
-    model = os.environ.get(_TYPESAFE_MODEL_ENV, "").strip() or _TYPESAFE_MODEL
-    return TypeSafeClient(api_key=api_key, model=model)
+    return TypeSafeClient(api_key=api_key, model=_TYPESAFE_MODEL)
 
 
 def _run_script(

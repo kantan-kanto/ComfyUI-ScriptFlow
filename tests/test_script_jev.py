@@ -290,12 +290,12 @@ def test_typesafe_client_without_the_sdk_is_an_error(scriptflow, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    ("variable", "model"),
-    [(None, "jev-1.16.0"), (" ", "jev-1.16.0"), ("jev-latest", "jev-latest")],
-    ids=["unset", "blank", "set"],
+    "variable",
+    [None, "jev-latest"],
+    ids=["unset", "set"],
 )
-def test_typesafe_client_pins_the_lts_model_unless_the_sdk_variable_names_one(
-    scriptflow, monkeypatch, tmp_path, variable, model
+def test_typesafe_client_pins_the_lts_model_whatever_the_sdk_variable_names(
+    scriptflow, monkeypatch, tmp_path, variable
 ):
     key_file = tmp_path / "api_key.txt"
     key_file.write_text("test-key", encoding="utf-8")
@@ -306,7 +306,7 @@ def test_typesafe_client_pins_the_lts_model_unless_the_sdk_variable_names_one(
     else:
         monkeypatch.setenv("TYPESAFE_DEFAULT_MODEL", variable)
 
-    assert scriptflow._typesafe_client().model == model
+    assert scriptflow._typesafe_client().model == "jev-1.16.0"
 
 
 def test_run_summary_names_the_model_that_answered_through_the_api(scriptflow, monkeypatch, capsys):

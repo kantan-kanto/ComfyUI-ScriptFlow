@@ -2,6 +2,12 @@
 
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
+## [Unreleased]
+
+- `MultiOutputScript (Jev)` always asks the TypeSafe API for `jev-1.16.0`, and no longer reads the environment variable `TYPESAFE_DEFAULT_MODEL`
+  - The Comfy Registry's automated check flagged v1.3.6 for reading an environment variable
+  - Setting the variable to use another Jev version, added in v1.3.6, no longer works
+
 ## [1.3.7] - 2026-12-28
 
 - `MultiOutputScript (Jev)` runs local Nemotron 3.5 Decision GGUF models, NVIDIA's open-weight decision model

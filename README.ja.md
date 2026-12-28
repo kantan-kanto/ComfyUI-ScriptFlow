@@ -145,7 +145,7 @@ ov1, ov2 = (512, 384) if w >= h else (384, 512)
 
 `MultiOutputScript` と同じ入力・出力・スクリプトの規則に加えて、`jev` 名前空間を使えます。TypeSafe AI の判断モデルである [Jev](https://typesafe.ai) に、テキストについての型付きの質問をし、その答えでスクリプトを分岐できます。
 
-- **TypeSafe API**（基本）：質問をインターネット経由で Jev に送ります。[長期サポート版](https://docs.typesafe.ai/models#long-term-support)の `jev-1.16.0` を使うため、TypeSafe が新しいモデルを出しても答えは変わりません。別のバージョンを使う場合は、ComfyUI を起動する前に環境変数 `TYPESAFE_DEFAULT_MODEL`（`jev-latest` など）を設定してください。
+- **TypeSafe API**（基本）：質問をインターネット経由で Jev に送ります。[長期サポート版](https://docs.typesafe.ai/models#long-term-support)の `jev-1.16.0` を使うため、TypeSafe が新しいモデルを出しても答えは変わりません。バージョンは固定です。SDK の環境変数 `TYPESAFE_DEFAULT_MODEL` を設定しても、このノードには影響しません。
 - **ローカル GGUF モデル**（フォールバック）：Jev API を使えない場合や、テキストを手元のマシンから出したくない場合に使います。汎用の指示追従型モデルで Jev 風の判断を近似するもので、[SemIf (OpenJev)](https://github.com/TheoLeeCJ/SemIf-OpenJev) の方式に従い、文字を割り当てた選択肢の次トークン確率を 1 回の順伝播で読み取ります。テキストは生成せず、ネットワークにも何も送りません。答えや確率は Jev とは異なります。
 - **ローカルの Clef モデル**：[Clef](https://huggingface.co/Cloudflare/clef-flash) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `general.architecture` が `clef` のモデルを、Clef として扱います。Clef の GGUF を選ぶと、上の近似の代わりにモデルの判断ヘッドを使い、同じ `state` についての質問すべてに 1 回の順伝播で答えます。`state` と質問を Clef の入力書式に並べ、判断ヘッドが出す選択肢ごとのスコアを、質問ごとに softmax で確率にします。文章は生成せず、ネットワークにも何も送信しません。答えと確率は Jev とは異なります。
 - **ローカルの d1 モデル**：[d1](https://huggingface.co/LiquidAI/d1-3B) は、Jev と同じ種類の質問に答えるオープンウェイトの判断モデルです。GGUF のメタデータ `lfm2.decision.type` が `lfm2-d1` のモデルを、d1 として扱います。d1 の GGUF を選ぶと、上の文字を割り当てた選択肢の代わりに、d1 が学習したプロンプト形式で質問します。答えは、d1 が学習した返答の次トークン確率から読み取ります。`jev.noul` では yes か no、`jev.choice` では選択肢のコード、`jev.score` では数字です。文章は生成せず、ネットワークにも何も送信しません。答えと確率は Jev とは異なります。
