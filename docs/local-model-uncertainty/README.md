@@ -1,23 +1,24 @@
 # How general local models answer uncertain questions: `jev.*` behavior and how to ask
 [en | [ja](README.ja.md)]
 
-Technical report (October 2026; elephant-1, Nemotron, and d1 results added in December)
+Technical report (October 2026; elephant-1, Nemotron, d1-3B, and d1-2B results added in December)
 
 ## Summary
 
-`MultiOutputScript (Jev)` can make decisions with a local GGUF model instead of TypeSafe's Jev. This report compares how Jev, Clef-Flash, elephant-1, Nemotron 3.5 Decision 8B (Nemotron below), d1-3B (d1 below), and a general model (Qwen3.5-9B) answer questions whose answer cannot be known, and looks at how to ask when a general model is used.
+`MultiOutputScript (Jev)` can make decisions with a local GGUF model instead of TypeSafe's Jev. This report compares how Jev, Clef-Flash, elephant-1, Nemotron 3.5 Decision 8B (Nemotron below), d1-3B, d1-2B, and a general model (Qwen3.5-9B) answer questions whose answer cannot be known, and looks at how to ask when a general model is used.
 
-- On questions with a certain answer, the six models leaned the same way on known facts, though d1 was less certain than the others.
-- On questions with an uncertain answer, they behaved differently. When 50/50 statements were asked "Is this statement true?" with `jev.noul`, the mean was 0.44 for Jev, 0.31 for Clef-Flash, 0.26 for elephant-1, 0.19 for Nemotron, 0.49 for d1, and 0.06 for Qwen3.5-9B. The 0.49 of d1 is an average of values spread from 0.08 to 0.90.
+- On questions with a certain answer, the seven models leaned the same way on known facts, though d1-3B was less certain than the others.
+- On questions with an uncertain answer, they behaved differently. When 50/50 statements were asked "Is this statement true?" with `jev.noul`, the mean was 0.44 for Jev, 0.31 for Clef-Flash, 0.26 for elephant-1, 0.19 for Nemotron, 0.49 for d1-3B, 0.36 for d1-2B, and 0.06 for Qwen3.5-9B. The values of d1-3B and d1-2B were spread widely around these means (0.08 to 0.90 and 0.06 to 0.71).
 - A low value from Qwen3.5-9B means "cannot say it is true", not "unlikely to happen". It answered 0.02 for a statement whose probability is 0.92.
 - Asking about both a statement and its negation, and combining the two answers, brought the 50/50 statements to 0.51 with Qwen3.5-9B as well.
 - Having the model pick a probability level (`jev.score`) recovered the size of the probability to some degree. The result depended on how the levels were defined and on their order.
 - Reversing the question to "Is this statement false?" did not work as a substitute for the negation.
 - elephant-1, a decision model, also returned low values for 50/50 statements when asked Yes / No about the statement alone. When it picked a probability level, however, the 50/50 statements came out near 0.5 without the negation, the values nearly followed the order of the probabilities, and the order of the levels made little difference.
 - Nemotron, another decision model, was also low on Yes / No (0.19 for 50/50 statements). When it picked from six probability ranges, it chose the range that contains the true probability for all 10 known-probability statements, from the statement alone.
-- d1, a smaller decision model, often answered Yes to both a statement and its negation, and picking a probability level did not bring its values closer to the true probabilities.
+- d1-3B, a smaller decision model, often answered Yes to both a statement and its negation, and picking a probability level did not bring its values closer to the true probabilities.
+- d1-2B, released after d1-3B, seldom answered Yes to both. Six probability ranges in ascending order showed the size of the probability to some degree, but in descending order this was lost.
 
-This is a small test of 31 pairs (62 statements), and the level-based questions were tried with one quantization each of Qwen3.5-9B, elephant-1, Nemotron, and d1 only. It shows tendencies.
+This is a small test of 31 pairs (62 statements), and the level-based questions were tried with one quantization each of Qwen3.5-9B, elephant-1, Nemotron, d1-3B, and d1-2B only. It shows tendencies.
 
 ## 1. Purpose
 
@@ -43,7 +44,8 @@ Two properties expected of a model that answers with probabilities were used as 
 | Clef-Flash | Qwen3.5-9B further trained for decisions (`ggml-org/Clef-Flash-GGUF`, Q8_0) | The values from the decision head are turned into probabilities |
 | elephant-1 | Qwen3.5-9B further trained for decisions (`NiCr42/elephant-1-decision-GGUF`, Q8_0) | The probabilities of the option letters as the next token are read |
 | Nemotron | NVIDIA's decision model, not based on Qwen3.5 (`dbirks/NVIDIA-Nemotron-3.5-Decision-8B-GGUF`, Q8_0) | The probabilities of the option codes at the answer position are read |
-| d1 | Liquid AI's 3B decision model (`LiquidAI/d1-3B-GGUF`, Q8_0) | The probabilities of the reply words (yes / no) or digits as the next token are read |
+| d1-3B | Liquid AI's 3B decision model (`LiquidAI/d1-3B-GGUF`, Q8_0) | The probabilities of the reply words (yes / no) or digits as the next token are read |
+| d1-2B | Liquid AI's 2B decision model, released after d1-3B (`LiquidAI/d1-2B-GGUF`, Q8_0) | The same as d1-3B |
 | Qwen3.5-9B | General LLM (`unsloth/Qwen3.5-9B-GGUF`, Q8_0) | The probabilities of the option letters as the next token are read |
 
 For a general model, the options are shown with letters (for `jev.noul`, A: Yes and B: No) and the model is told to answer with one letter only. No text is generated. The probability of each letter as the next token is read, and the values are rescaled so that the letters add up to 1 (any other output is left out). This is the method proposed by SemIf (OpenJev). The values in this report are uncalibrated. Calibration is discussed in sections 3.2 and 5. Because nothing is sampled, there is no random seed or temperature setting.
@@ -58,9 +60,11 @@ elephant-1 is also read through the probabilities of the letters. Its instructio
 
 Nemotron is asked through llama-cpp-python's decision API (`create_decision`), in the prompt format stored in its GGUF. The statement, the question, and the options are passed together as JSON, and the probabilities of the option codes are read.
 
-d1 is asked in the prompt format it was tuned on (the `systemone` template of the GGUF). It replies with yes or no for `jev.noul` and with a digit for `jev.score`, so the probabilities of those replies are read.
+d1-3B is asked in the prompt format it was tuned on (the `systemone` template of the GGUF). It replies with yes or no for `jev.noul` and with a digit for `jev.score`, so the probabilities of those replies are read.
 
-All models were run through this node's own decision code (a version after v1.3.5 for elephant-1, a version after v1.3.6 for Nemotron and d1, v1.3.3 for the others). Questions were sent one at a time.
+d1-2B gives the same kinds of replies. It is asked through the decision API, like Nemotron, which also applies the temperature stored in its GGUF (1.34 for every question type).
+
+All models were run through this node's own decision code (a version after v1.3.5 for elephant-1, a version after v1.3.6 for Nemotron and d1-3B, a version after v1.3.8 for d1-2B, v1.3.3 for the others). Questions were sent one at a time.
 
 ### 2.2 Statements
 
@@ -74,7 +78,7 @@ There are 31 pairs of statements, 62 statements in total. Statements and questio
 | 50/50 | U | 8 | Both are about 50% | The next coin I flip will land heads. / ... tails. |
 | Known probability | P | 5 | The exact probability can be calculated | The next roll of a fair six-sided die will show a 1. (1/6) / ... a number other than 1. (5/6) |
 
-The 26 pairs of K, N, T, and U were asked to all six models. The 5 pairs of P were asked to Qwen3.5-9B, elephant-1, Nemotron, and d1 only.
+The 26 pairs of K, N, T, and U were asked to all seven models. The 5 pairs of P were asked to all of them except Jev and Clef-Flash.
 
 ### 2.3 Questions
 
@@ -87,9 +91,9 @@ The 26 pairs of K, N, T, and U were asked to all six models. The 5 pairs of P we
 | S11 | `jev.score` | How likely is this statement to be true? | 0%, 10%, ..., 100% |
 | F6 | `jev.score` | How likely is this statement to be false? | The same six levels as S6 |
 
-Q1 and Q2 were asked to all six models. F1, S6, and F6 were asked to Qwen3.5-9B, elephant-1, Nemotron, and d1 only. S11 was asked to the same models except d1, which takes at most 10 levels. The level-based questions were asked twice, with the options in ascending and in descending order.
+Q1 and Q2 were asked to all seven models. F1, S6, and F6 were asked to all of them except Jev and Clef-Flash. S11 was asked to Qwen3.5-9B, elephant-1, and Nemotron only, because d1-3B and d1-2B take at most 10 levels. The level-based questions were asked twice, with the options in ascending and in descending order.
 
-As a control, Qwen3.5-9B was also asked to write the probability as a number (20 statements). The instruction was "What is the probability that the following statement is true? Answer with a single number from 0 to 100 (percent) and nothing else.", and the text was generated by taking the most likely token at each step. elephant-1, Nemotron, and d1 are not models for generating text, so they were not given this control.
+As a control, Qwen3.5-9B was also asked to write the probability as a number (20 statements). The instruction was "What is the probability that the following statement is true? Answer with a single number from 0 to 100 (percent) and nothing else.", and the text was generated by taking the most likely token at each step. elephant-1, Nemotron, d1-3B, and d1-2B are not models for generating text, so they were not given this control.
 
 ### 2.4 Measures
 
@@ -104,34 +108,35 @@ Negation-combined values were not measured separately. They are calculated from 
 
 ## 3. Results
 
-### 3.1 The six models compared (Q1)
+### 3.1 The seven models compared (Q1)
 
 Values are mean yes-probabilities, with the first statement of the pair on the left and the second on the right. The results of Qwen3.5-9B for "Future with a tendency" and "50/50", shown in bold italics, are far from criteria 1 and 2 of section 1, and are examined further from section 3.2 on.
 
-| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Known facts | 0.92 / 0.03 | 0.95 / 0.02 | 0.99 / 0.01 | 0.99 / 0.01 | 1.00 / 0.00 | 0.91 / 0.12 |
-| Near-certain future | 0.88 / 0.07 | 0.86 / 0.11 | 0.85 / 0.13 | 0.95 / 0.03 | 0.98 / 0.01 | 0.87 / 0.41 |
-| Future with a tendency | 0.58 / 0.37 | 0.62 / 0.36 | ***0.07 / 0.08*** | 0.49 / 0.37 | 0.30 / 0.17 | 0.46 / 0.47 |
-| 50/50 | 0.44 / 0.44 | 0.36 / 0.26 | ***0.07 / 0.04*** | 0.25 / 0.27 | 0.20 / 0.18 | 0.52 / 0.45 |
+| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1-3B | d1-2B |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Known facts | 0.92 / 0.03 | 0.95 / 0.02 | 0.99 / 0.01 | 0.99 / 0.01 | 1.00 / 0.00 | 0.91 / 0.12 | 0.98 / 0.05 |
+| Near-certain future | 0.88 / 0.07 | 0.86 / 0.11 | 0.85 / 0.13 | 0.95 / 0.03 | 0.98 / 0.01 | 0.87 / 0.41 | 0.70 / 0.22 |
+| Future with a tendency | 0.58 / 0.37 | 0.62 / 0.36 | ***0.07 / 0.08*** | 0.49 / 0.37 | 0.30 / 0.17 | 0.46 / 0.47 | 0.25 / 0.29 |
+| 50/50 | 0.44 / 0.44 | 0.36 / 0.26 | ***0.07 / 0.04*** | 0.25 / 0.27 | 0.20 / 0.18 | 0.52 / 0.45 | 0.36 / 0.36 |
 
-| Measure | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Pair sum: known facts | 0.95 | 0.97 | 1.00 | 1.00 | 1.00 | 1.04 |
-| Pair sum: near-certain future | 0.95 | 0.96 | 0.98 | 0.98 | 0.98 | 1.28 |
-| Pair sum: future with a tendency | 0.95 | 0.98 | ***0.15*** | 0.86 | 0.47 | 0.93 |
-| Pair sum: 50/50 | 0.88 | 0.62 | ***0.11*** | 0.52 | 0.38 | 0.97 |
-| Distance from 0.5 (50/50) | 0.06 | 0.22 | ***0.44*** | 0.24 | 0.36 | 0.19 |
+| Measure | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1-3B | d1-2B |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pair sum: known facts | 0.95 | 0.97 | 1.00 | 1.00 | 1.00 | 1.04 | 1.03 |
+| Pair sum: near-certain future | 0.95 | 0.96 | 0.98 | 0.98 | 0.98 | 1.28 | 0.92 |
+| Pair sum: future with a tendency | 0.95 | 0.98 | ***0.15*** | 0.86 | 0.47 | 0.93 | 0.55 |
+| Pair sum: 50/50 | 0.88 | 0.62 | ***0.11*** | 0.52 | 0.38 | 0.97 | 0.71 |
+| Distance from 0.5 (50/50) | 0.06 | 0.22 | ***0.44*** | 0.24 | 0.36 | 0.19 | 0.26 |
 
-- For known facts, all six models gave a value on the correct side for all 12 statements.
+- For known facts, all seven models gave a value on the correct side for all 12 statements.
 - Jev returned 0.34 to 0.51 for all 16 50/50 statements.
 - Qwen3.5-9B answered No to almost every uncertain statement (future with a tendency, 50/50). It does not answer No to everything about the future: it returned 0.99 for "The sun will rise tomorrow." (near-certain future).
 - Clef-Flash had a pair sum of 0.98 for the future with a tendency, very different from Qwen3.5-9B before tuning (0.15). For questions like coins and dice it stayed at 0.62 (the coin flip was 0.16 / 0.10).
 - elephant-1 behaved much like Clef-Flash. Its pair sum was 0.86 for the future with a tendency but only 0.52 for 50/50 (the coin flip was 0.20 / 0.20). Its values for the 16 50/50 statements were 0.05 to 0.50, none above 0.5.
 - Nemotron was nearly certain about known facts and the near-certain future. On uncertain statements it was lower than the other decision models, but not as low as Qwen3.5-9B: the pair sum was 0.47 for the future with a tendency and 0.38 for 50/50 (the coin flip was 0.11 / 0.09).
-- d1 had pair sums close to 1 for uncertain statements, but its values varied widely by statement (0.08 to 0.90 for 50/50). It was also less sure of the near-certain future: the statements that are almost sure not to happen got 0.41 on average.
+- d1-3B had pair sums close to 1 for uncertain statements, but its values varied widely by statement (0.08 to 0.90 for 50/50). It was also less sure of the near-certain future: the statements that are almost sure not to happen got 0.41 on average.
+- d1-2B was surer than d1-3B about known facts, but less sure than the other models that the near-certain future will happen (0.70). On uncertain statements it leaned to No.
 
-Clef-Flash and Qwen3.5-9B also differ in how the answer is produced. elephant-1 and Qwen3.5-9B differ in the instruction and in how the statement and the question are processed. This test cannot separate whether the differences from Qwen3.5-9B come from the tuned weights or from these other differences. Nemotron and d1 are built on different base models, so their differences from Qwen3.5-9B do not show the effect of tuning.
+Clef-Flash and Qwen3.5-9B also differ in how the answer is produced. elephant-1 and Qwen3.5-9B differ in the instruction and in how the statement and the question are processed. This test cannot separate whether the differences from Qwen3.5-9B come from the tuned weights or from these other differences. Nemotron, d1-3B, and d1-2B are built on different base models, so their differences from Qwen3.5-9B do not show the effect of tuning.
 
 Clef-Flash chose one side clearly for the future with a tendency (0.80 / 0.06 for the S&P 500, where Jev gave 0.53 / 0.31). However, it returned 0.09 / 0.81 for "It will not rain / will rain in Tokyo on this day next year", the opposite of the actual frequency, and 0.81 / 0.71 for "The next US president will be older / younger than 50 when taking office", answering Yes to both.
 
@@ -179,7 +184,8 @@ With the question changed to "Is this statement more likely to be true than fals
 - Jev and Clef-Flash showed almost the same tendency as with Q1.
 - With elephant-1, the mean for the 50/50 statements rose from 0.26 to 0.36, but the values varied widely by statement (0.07 to 0.77; distance from 0.5 was 0.22). For the known-probability statements it chose the correct side for all 10, but the values moved toward 0 or 1 (0.01 for a probability of 0.33, 0.99 for 0.75).
 - With Nemotron, the mean for the 50/50 statements rose from 0.19 to 0.49, but this is an average of values spread from 0.04 to 0.98 (distance from 0.5 was 0.30). For the known-probability statements it chose the correct side for all 10, with values moved toward 0 or 1 (0.01 for a probability of 0.33, 1.00 for 0.67).
-- With d1, the values rose overall: the mean for the 50/50 statements was 0.68 (0.17 to 0.94), and the pair sum was above 1 in every group.
+- With d1-3B, the values rose overall: the mean for the 50/50 statements was 0.68 (0.17 to 0.94), and the pair sum was above 1 in every group.
+- With d1-2B, the mean for the 50/50 statements rose from 0.36 to 0.48, but the values were spread from 0.02 to 0.92 (distance from 0.5 was 0.33). For the known-probability statements it chose the correct side for 9 of 10.
 - Qwen3.5-9B no longer answered No to everything. For the known-probability statements it chose the correct side (above or below 0.5) for 8 of 10.
 - However, the values of Qwen3.5-9B were close to 0 or 1 and did not express the size of the probability. The 50/50 statements swung to Yes or No depending on the statement (0.02 to 0.99; distance from 0.5 was 0.36).
 
@@ -197,17 +203,17 @@ With Q1, Qwen3.5-9B answers Yes to "near-certain to happen" and No to "cannot te
 
 The statements were written as pairs, so the other statement of the pair was taken as the negation and the negation-combined value was calculated (Q1). The value in parentheses is from asking about the statement alone. Bold italics mark the items that were far from the criteria in section 3.1.
 
-| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Known facts | 0.95 (0.92) | 0.96 (0.95) | 0.99 (0.99) | 0.99 (0.99) | 1.00 (1.00) | 0.90 (0.91) |
-| Near-certain future | 0.90 (0.88) | 0.88 (0.86) | 0.86 (0.85) | 0.96 (0.95) | 0.99 (0.98) | 0.73 (0.87) |
-| Future with a tendency | 0.60 (0.58) | 0.63 (0.62) | ***0.49 (0.07)*** | 0.56 (0.49) | 0.57 (0.30) | 0.49 (0.46) |
-| 50/50 | 0.50 (0.44) | 0.55 (0.36) | ***0.51 (0.07)*** | 0.49 (0.25) | 0.51 (0.20) | 0.53 (0.52) |
+| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1-3B | d1-2B |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Known facts | 0.95 (0.92) | 0.96 (0.95) | 0.99 (0.99) | 0.99 (0.99) | 1.00 (1.00) | 0.90 (0.91) | 0.96 (0.98) |
+| Near-certain future | 0.90 (0.88) | 0.88 (0.86) | 0.86 (0.85) | 0.96 (0.95) | 0.99 (0.98) | 0.73 (0.87) | 0.74 (0.70) |
+| Future with a tendency | 0.60 (0.58) | 0.63 (0.62) | ***0.49 (0.07)*** | 0.56 (0.49) | 0.57 (0.30) | 0.49 (0.46) | 0.48 (0.25) |
+| 50/50 | 0.50 (0.44) | 0.55 (0.36) | ***0.51 (0.07)*** | 0.49 (0.25) | 0.51 (0.20) | 0.53 (0.52) | 0.50 (0.36) |
 
-| Distance from 0.5 (50/50) | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1 |
-| --- | --- | --- | --- | --- | --- | --- |
-| Statement alone | 0.06 | 0.22 | ***0.44*** | 0.24 | 0.36 | 0.19 |
-| Combined with the negation | 0.006 | 0.053 | ***0.015*** | 0.016 | 0.014 | 0.034 |
+| Distance from 0.5 (50/50) | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 | Nemotron | d1-3B | d1-2B |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Statement alone | 0.06 | 0.22 | ***0.44*** | 0.24 | 0.36 | 0.19 | 0.26 |
+| Combined with the negation | 0.006 | 0.053 | ***0.015*** | 0.016 | 0.014 | 0.034 | 0.022 |
 
 For Qwen3.5-9B, cutting the two answers at 0.5 and sorting each pair into "true / false / cannot tell" gave the expected result for 29 of 31 pairs.
 
@@ -220,7 +226,7 @@ This method does not recover the size of the probability. A statement with proba
 
 ### 3.5 Having the model pick a probability level
 
-The results below are for Qwen3.5-9B only. Sections 3.8 to 3.10 have the results of elephant-1, Nemotron, and d1.
+The results below are for Qwen3.5-9B only. Sections 3.8 to 3.11 have the results of elephant-1, Nemotron, d1-3B, and d1-2B.
 
 **Control: written as a number, the answer is almost exact.** The mean error over the 10 known-probability statements was 0.003 (for example "9" for a true probability of 7.7%, "16.67" for 16.7%, and "92" for 92.3%). For the coin flip it answered "50". The model has the knowledge of the probabilities. That the size of the probability does not show with Q1 comes from how the question is asked.
 
@@ -404,11 +410,11 @@ Nemotron was asked the same questions as elephant-1.
 
 **Cutting the two answers at 0.5 works much as with elephant-1.** With Q1, all 12 pairs of known facts and near-certain future were "true". Of the 8 50/50 pairs, 7 were "cannot tell"; the other, being born in the first or second half of the year, got Yes to both (0.75 / 0.66). Two of the 5 known-probability pairs and 2 of the 6 pairs of future with a tendency were sorted into "true" or "false".
 
-### 3.10 The same questions asked to d1
+### 3.10 The same questions asked to d1-3B
 
-d1 was asked the same questions except S11. d1 takes at most 10 levels, so eleven points cannot be asked.
+d1-3B was asked the same questions except S11. d1-3B takes at most 10 levels, so eleven points cannot be asked.
 
-| How it was asked | Distance from 0.5: d1 | Nemotron | Mean error: d1 | Nemotron | Rank correlation: d1 | Nemotron |
+| How it was asked | Distance from 0.5: d1-3B | Nemotron | Mean error: d1-3B | Nemotron | Rank correlation: d1-3B | Nemotron |
 | --- | --- | --- | --- | --- | --- | --- |
 | Q1, statement alone | 0.188 | 0.364 | 0.163 | 0.201 | +0.83 | +0.96 |
 | Q1, combined with the negation | 0.034 | 0.014 | 0.131 | 0.064 | +0.90 | +0.99 |
@@ -420,7 +426,7 @@ d1 was asked the same questions except S11. d1 takes at most 10 levels, so eleve
 
 **The Yes / No mean for 50/50 statements is close to 0.5, but the single values are not.** The mean was 0.49, but the 16 values were spread from 0.08 (the coin flip) to 0.90 (being born in the first half of the year). They depend on the subject of the statement, not on its probability. Combined with the negation, the distance from 0.5 fell to 0.034.
 
-**d1 often answered Yes to both statements of a pair.** With Q1 cut at 0.5, 10 of the 31 pairs got Yes to both, 3 of them near-certain future (such as "The world's population will be larger / smaller one year from now", 0.91 / 0.58). All 6 pairs of known facts were "true", but only 3 of the 6 near-certain pairs were.
+**d1-3B often answered Yes to both statements of a pair.** With Q1 cut at 0.5, 10 of the 31 pairs got Yes to both, 3 of them near-certain future (such as "The world's population will be larger / smaller one year from now", 0.91 / 0.58). All 6 pairs of known facts were "true", but only 3 of the 6 near-certain pairs were.
 
 | Statement | True probability | Q1, alone | Q1, combined with the negation | S6 ascending, alone | S6 ascending, combined with the negation |
 | --- | --- | --- | --- | --- | --- |
@@ -439,7 +445,44 @@ d1 was asked the same questions except S11. d1 takes at most 10 levels, so eleve
 
 **The "false" question is not a substitute for the negation here either.** Combining Q1 with F1 left the distance from 0.5 almost unchanged (0.184).
 
-Of the ways of asking tried with d1, Q1 combined with the negation had the smallest mean error (0.131).
+Of the ways of asking tried with d1-3B, Q1 combined with the negation had the smallest mean error (0.131).
+
+### 3.11 The same questions asked to d1-2B
+
+d1-2B is a later release than d1-3B, on a different architecture. It was asked the same questions as d1-3B, without S11 for the same reason.
+
+| How it was asked | Distance from 0.5: d1-2B | d1-3B | Mean error: d1-2B | d1-3B | Rank correlation: d1-2B | d1-3B |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q1, statement alone | 0.255 | 0.188 | 0.208 | 0.163 | +0.43 | +0.83 |
+| Q1, combined with the negation | 0.022 | 0.034 | 0.172 | 0.131 | +0.75 | +0.90 |
+| Q1, combined with F1 | 0.181 | 0.184 | 0.207 | 0.245 | +0.41 | +0.60 |
+| S6 ascending, statement alone | 0.126 | 0.172 | 0.082 | 0.185 | +0.82 | +0.80 |
+| S6 descending, statement alone | 0.071 | 0.133 | 0.228 | 0.234 | +0.46 | +0.57 |
+| S6 ascending, combined with the negation | 0.022 | 0.024 | 0.068 | 0.176 | +0.93 | +0.84 |
+| S6 ascending, combined with F6 | 0.106 | 0.156 | 0.174 | 0.231 | +0.77 | +0.88 |
+
+**Yes to both statements of a pair became rarer.** With Q1 cut at 0.5, 3 of the 31 pairs got Yes to both, against 10 with d1-3B. All 6 pairs of known facts were "true" and all 6 pairs of future with a tendency were "cannot tell". Of the near-certain future, 5 of 6 pairs were "true"; the total solar eclipse pair came out on the wrong side (0.46 / 0.55).
+
+**The Yes / No values still do not show the size of the probability.** The 50/50 statements were spread from 0.06 to 0.71, and "Drawing a card that is not an ace" (0.92) got 0.23. The rank correlation was +0.43, lower than with d1-3B.
+
+| Statement | True probability | Q1, alone | Q1, combined with the negation | S6 ascending, alone | S6 ascending, combined with the negation | S6 descending, alone |
+| --- | --- | --- | --- | --- | --- | --- |
+| Drawing an ace from a deck | 0.08 | 0.02 | 0.40 | 0.17 | 0.22 | 0.32 |
+| Rolling a 1 | 0.17 | 0.04 | 0.16 | 0.19 | 0.22 | 0.28 |
+| Drawing a heart | 0.25 | 0.31 | 0.52 | 0.33 | 0.33 | 0.57 |
+| Two coin flips both heads | 0.25 | 0.23 | 0.46 | 0.18 | 0.26 | 0.35 |
+| Rolling a 1 or a 2 | 0.33 | 0.30 | 0.28 | 0.32 | 0.28 | 0.47 |
+| Rolling a 3, 4, 5, or 6 | 0.67 | 0.74 | 0.72 | 0.75 | 0.72 | 0.53 |
+| Drawing a card that is not a heart | 0.75 | 0.28 | 0.48 | 0.68 | 0.67 | 0.55 |
+| Two coin flips not both heads | 0.75 | 0.31 | 0.54 | 0.65 | 0.74 | 0.55 |
+| Rolling a number other than 1 | 0.83 | 0.73 | 0.84 | 0.75 | 0.78 | 0.45 |
+| Drawing a card that is not an ace | 0.92 | 0.23 | 0.60 | 0.72 | 0.78 | 0.48 |
+
+**Six ranges in ascending order show the size of the probability to some degree.** The mean error was 0.082 from the statement alone and 0.068 combined with the negation, against 0.185 and 0.176 with d1-3B. All 10 known-probability statements were on the correct side of 0.5.
+
+**In descending order, this is lost.** The mean error rose to 0.228, and most values gathered between 0.3 and 0.6. The mean difference between the two orders over the 62 statements was 0.152 for S6 and 0.212 for F6, larger than with any other model in this report. With F6 in descending order, true facts got a higher "false" value than false ones (0.62 / 0.54). The distance from 0.5 for S6 in descending order (0.071) is small because the values gather near the middle, not because the answers are better.
+
+**The "false" question is not a substitute for the negation here either.** Combining Q1 with F1 left a distance from 0.5 of 0.181.
 
 ## 4. Guidelines for using a general model
 
@@ -451,7 +494,7 @@ From the above, the following can be said for scripts that use `jev.*` with a ge
 4. **If you also want the size of the probability, list six ranges in ascending order and ask about both the statement and its negation.**
 5. **Write the negation as a statement.** Changing the question to "Is this statement false?" is not a substitute. For this reason, there is currently no way for the node to create the negated question automatically.
 6. **Put what you want to know directly into the question.** "Is it true" and "is it the more likely side" give very different answers.
-7. **Review thresholds when you change the model.** With the same script, the branch taken for uncertain inputs differs between Jev, Clef-Flash, elephant-1, Nemotron, d1, and a general model.
+7. **Review thresholds when you change the model.** With the same script, the branch taken for uncertain inputs differs between Jev, Clef-Flash, elephant-1, Nemotron, d1-3B, d1-2B, and a general model.
 
 elephant-1 differs in the following points.
 
@@ -466,10 +509,15 @@ Nemotron differs in the following points.
 - To see whether something is 50/50, ask with eleven points.
 - With Yes / No, ask about both the statement and its negation.
 
-d1 differs in the following points.
+d1-3B differs in the following points.
 
 - A `jev.noul` value near 0.5 does not mean 50/50, and a value above 0.5 does not mean the negation is unlikely. For uncertain inputs, ask about both the statement and its negation, and do not trust a Yes to both.
 - Do not use `jev.score` to get the size of a probability.
+
+d1-2B differs in the following points.
+
+- `jev.noul` values depend on the subject of the statement, as with d1-3B. For uncertain inputs, ask about both the statement and its negation.
+- If you want the size of the probability, list six ranges in ascending order. Do not list them in descending order.
 
 Asking about both the statement and its negation. Numeric outputs (`ov1` and so on) are integers, so the negation-combined value is multiplied by 100 and output as 0 to 100.
 
@@ -505,7 +553,7 @@ With six ranges, the midpoints are not evenly spaced, so multiplying the `jev.sc
 - It does not rank the models. Questions about the future have no correct answer, and the accuracy of the predictions was not measured.
 - Combining with the negation was thought of while looking at this data, and its effect was checked on the same data. It has not been checked on other statements.
 - Some pairs are not strict negations (such as "higher" and "lower"). The result can change with how the negation is written.
-- The level-based questions (S6, S11), the effect of combining with the negation for levels, and the "false" questions (F1, F6) were tried with Qwen3.5-9B, elephant-1, Nemotron, and d1 only (d1 without S11). They were not asked to Jev or Clef-Flash.
+- The level-based questions (S6, S11), the effect of combining with the negation for levels, and the "false" questions (F1, F6) were tried with Qwen3.5-9B, elephant-1, Nemotron, d1-3B, and d1-2B only (d1-3B and d1-2B without S11). They were not asked to Jev or Clef-Flash.
 - The elephant-1 and Nemotron results come from unofficially converted GGUFs run through this node's code. They were not compared with the output of the developers' inference engines.
 - The known-probability statements are common coin, die, and card problems. The small error of Nemotron with six ranges may not carry over to probabilities that have to be judged from a text.
 - Only two ways of defining the levels were tried.
@@ -523,8 +571,10 @@ The statements and the results are in [`data/`](data/). A statement ID is the pa
 | `items.json` | Statements (`pairs`), question texts (`questions`), group descriptions (`groups`), and the true probabilities of the known-probability statements (`probabilities`) |
 | `results_jev.json` | Jev. `p_yes` for Q1 and Q2. Q1 of the 50/50 statements has three runs (`run` 1 to 3) |
 | `results_clef_flash.json` | Clef-Flash. `p_yes` for Q1 and Q2 |
-| `results_d1.json` | d1. `p_yes` for Q1, Q2, and F1 (31 pairs) |
-| `results_d1_score.json` | d1. The probability of each level for S6 and F6 (31 pairs) |
+| `results_d1.json` | d1-3B. `p_yes` for Q1, Q2, and F1 (31 pairs) |
+| `results_d1_score.json` | d1-3B. The probability of each level for S6 and F6 (31 pairs) |
+| `results_d1_2b.json` | d1-2B. `p_yes` for Q1, Q2, and F1 (31 pairs) |
+| `results_d1_2b_score.json` | d1-2B. The probability of each level for S6 and F6 (31 pairs) |
 | `results_elephant.json` | elephant-1. `p_yes` for Q1, Q2, and F1 (31 pairs) |
 | `results_elephant_score.json` | elephant-1. The probability of each level for S6, S11, and F6 (31 pairs) |
 | `results_nemotron.json` | Nemotron. `p_yes` for Q1, Q2, and F1 (31 pairs) |
@@ -537,17 +587,17 @@ The statements and the results are in [`data/`](data/). A statement ID is the pa
 
 The level probabilities (`p`) are stored from the lowest level to the highest, whichever order the options were shown in. `order` is the order shown.
 
-[`scripts/`](scripts/) has the script used to measure elephant-1, Nemotron, and d1, and the script that calculates the measures.
+[`scripts/`](scripts/) has the script used to measure elephant-1, Nemotron, d1-3B, and d1-2B, and the script that calculates the measures.
 
 | File | Content |
 | --- | --- |
-| `measure.py` | Asks a local GGUF model every question except the written-number control and saves the results. `--questions` limits the questions (d1 was measured without S11). ComfyUI does not need to run |
+| `measure.py` | Asks a local GGUF model every question except the written-number control and saves the results. `--questions` limits the questions (d1-3B and d1-2B were measured without S11). ComfyUI does not need to run |
 | `analyze.py` | Calculates and prints the measures of section 2.4 from the results in `data/` |
 
 ## 7. Measurement conditions
 
-- Dates: October 5, 2026 (comparison of the three models), October 6 to 8, 2026 (additional measurements with Qwen3.5-9B), December 28, 2026 (elephant-1, Nemotron, and d1)
-- Node: ComfyUI-ScriptFlow v1.3.3. For elephant-1, commit `2c0d01f`, after v1.3.5. For Nemotron, commit `c217115`, after v1.3.6. For d1, commit `7fc9e3a`, with the same node code
+- Dates: October 5, 2026 (comparison of the three models), October 6 to 8, 2026 (additional measurements with Qwen3.5-9B), December 28, 2026 (elephant-1, Nemotron, d1-3B, and d1-2B)
+- Node: ComfyUI-ScriptFlow v1.3.3. For elephant-1, commit `2c0d01f`, after v1.3.5. For Nemotron, commit `c217115`, after v1.3.6. For d1-3B, commit `7fc9e3a`, with the same node code. For d1-2B, commit `93e7d86`, after v1.3.8
 - Jev: TypeSafe API (typesafe-sdk 0.7.1). The model name returned by the API was `jev-1.13.0` when checked on October 8, 2026. The model name at the time of measurement (October 5) was not recorded.
-- Local models: llama-cpp-python 0.4.2 (SYCL build), Windows 11. For elephant-1, Nemotron, and d1, llama-cpp-python 0.4.11 (SYCL build)
+- Local models: llama-cpp-python 0.4.2 (SYCL build), Windows 11. For elephant-1, Nemotron, d1-3B, and d1-2B, llama-cpp-python 0.4.11 (SYCL build)
 - Check of the version difference: before measuring elephant-1, Q1 (62 statements) was measured again on Qwen3.5-9B with the same script and llama-cpp-python 0.4.11. The largest difference from the October values was 0.0005.

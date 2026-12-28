@@ -10,6 +10,8 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
   - One forward pass for up to 16 questions about the same `state`; `jev.choice` and `jev.probabilities` take up to 255 options and `jev.score` takes 2 to 10 levels
   - Text only, with the `state` and the questions of one pass limited to 8,192 tokens
   - Needs a llama-cpp-python build that supports the model; tested with d1-2B Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build)
+- Added d1-2B results to the technical report `docs/local-model-uncertainty/` (English and Japanese)
+  - d1-2B answers yes to both a statement and its negation less often than d1-3B; percentage ranges for `jev.score` work in ascending order only
 
 ## [1.3.8] - 2026-12-28
 
