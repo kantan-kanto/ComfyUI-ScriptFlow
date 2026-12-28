@@ -11,6 +11,8 @@ All notable changes to ComfyUI-ScriptFlow will be documented in this file.
   - Two forward passes per question, one for the `state` and one for the question; `jev.choice` and `jev.probabilities` take 2 to 26 options and `jev.score` takes 2 to 26 levels
   - Text only, with the `state` and one question limited to 8,192 tokens
   - Tested with elephant-1 Q8_0 and llama-cpp-python 0.4.11 on Windows (Intel Arc, SYCL build); Linux and macOS are untested
+- Added elephant-1 results to the technical report `docs/local-model-uncertainty/` (English and Japanese), with the scripts that measure a local model and calculate the results
+  - elephant-1 also returns low `jev.noul` values for 50/50 statements; picking a percentage level with `jev.score` brings them near 0.5
 
 
 ## [1.3.5] - 2026-10-12

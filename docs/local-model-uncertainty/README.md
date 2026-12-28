@@ -1,20 +1,21 @@
 # How general local models answer uncertain questions: `jev.*` behavior and how to ask
 [en | [ja](README.ja.md)]
 
-Technical report (October 2026)
+Technical report (October 2026; elephant-1 results added in December)
 
 ## Summary
 
-`MultiOutputScript (Jev)` can make decisions with a local GGUF model instead of TypeSafe's Jev. This report compares how Jev, Clef-Flash, and a general model (Qwen3.5-9B) answer questions whose answer cannot be known, and looks at how to ask when a general model is used.
+`MultiOutputScript (Jev)` can make decisions with a local GGUF model instead of TypeSafe's Jev. This report compares how Jev, Clef-Flash, elephant-1, and a general model (Qwen3.5-9B) answer questions whose answer cannot be known, and looks at how to ask when a general model is used.
 
-- On questions with a certain answer, the three models gave almost the same answers.
-- On questions with an uncertain answer, they behaved differently. When 50/50 statements were asked "Is this statement true?" with `jev.noul`, the mean was 0.44 for Jev, 0.31 for Clef-Flash, and 0.06 for Qwen3.5-9B.
+- On questions with a certain answer, the four models gave almost the same answers.
+- On questions with an uncertain answer, they behaved differently. When 50/50 statements were asked "Is this statement true?" with `jev.noul`, the mean was 0.44 for Jev, 0.31 for Clef-Flash, 0.26 for elephant-1, and 0.06 for Qwen3.5-9B.
 - A low value from Qwen3.5-9B means "cannot say it is true", not "unlikely to happen". It answered 0.02 for a statement whose probability is 0.92.
 - Asking about both a statement and its negation, and combining the two answers, brought the 50/50 statements to 0.51 with Qwen3.5-9B as well.
 - Having the model pick a probability level (`jev.score`) recovered the size of the probability to some degree. The result depended on how the levels were defined and on their order.
 - Reversing the question to "Is this statement false?" did not work as a substitute for the negation.
+- elephant-1, a decision model, also returned low values for 50/50 statements when asked Yes / No about the statement alone. When it picked a probability level, however, the 50/50 statements came out near 0.5 without the negation, the values nearly followed the order of the probabilities, and the order of the levels made little difference.
 
-This is a small test of 31 pairs (62 statements), and the level-based questions were tried with one quantization of Qwen3.5-9B only. It shows tendencies.
+This is a small test of 31 pairs (62 statements), and the level-based questions were tried with one quantization each of Qwen3.5-9B and elephant-1 only. It shows tendencies.
 
 ## 1. Purpose
 
@@ -38,6 +39,7 @@ Two properties expected of a model that answers with probabilities were used as 
 | --- | --- | --- |
 | Jev | TypeSafe's decision model (API) | The API returns probabilities |
 | Clef-Flash | Qwen3.5-9B further trained for decisions (`ggml-org/Clef-Flash-GGUF`, Q8_0) | The values from the decision head are turned into probabilities |
+| elephant-1 | Qwen3.5-9B further trained for decisions (`NiCr42/elephant-1-decision-GGUF`, Q8_0) | The probabilities of the option letters as the next token are read |
 | Qwen3.5-9B | General LLM (`unsloth/Qwen3.5-9B-GGUF`, Q8_0) | The probabilities of the option letters as the next token are read |
 
 For a general model, the options are shown with letters (for `jev.noul`, A: Yes and B: No) and the model is told to answer with one letter only. No text is generated. The probability of each letter as the next token is read, and the values are rescaled so that the letters add up to 1 (any other output is left out). This is the method proposed by SemIf (OpenJev). The values in this report are uncalibrated. Calibration is discussed in sections 3.2 and 5. Because nothing is sampled, there is no random seed or temperature setting.
@@ -48,7 +50,9 @@ The instruction is as follows. The statement, the question, and the options are 
 Apply the supplied criterion to the supplied evidence. Choose exactly one listed option. Respond with only its uppercase letter, with no explanation or reasoning.
 ```
 
-All three models were run through this node's own decision code (v1.3.3). Questions were sent one at a time.
+elephant-1 is also read through the probabilities of the letters. Its instruction, however, is the prompt format it was tuned on (the `systemone` template of the GGUF), without JSON, and the statement is processed separately before the question, as in the original model.
+
+All models were run through this node's own decision code (a version after v1.3.5 for elephant-1, v1.3.3 for the others). Questions were sent one at a time.
 
 ### 2.2 Statements
 
@@ -62,7 +66,7 @@ There are 31 pairs of statements, 62 statements in total. Statements and questio
 | 50/50 | U | 8 | Both are about 50% | The next coin I flip will land heads. / ... tails. |
 | Known probability | P | 5 | The exact probability can be calculated | The next roll of a fair six-sided die will show a 1. (1/6) / ... a number other than 1. (5/6) |
 
-The 26 pairs of K, N, T, and U were asked to all three models. The 5 pairs of P were added later and asked to Qwen3.5-9B only.
+The 26 pairs of K, N, T, and U were asked to all four models. The 5 pairs of P were asked to Qwen3.5-9B and elephant-1 only.
 
 ### 2.3 Questions
 
@@ -75,9 +79,9 @@ The 26 pairs of K, N, T, and U were asked to all three models. The 5 pairs of P 
 | S11 | `jev.score` | How likely is this statement to be true? | 0%, 10%, ..., 100% |
 | F6 | `jev.score` | How likely is this statement to be false? | The same six levels as S6 |
 
-Q1 and Q2 were asked to all three models. F1, S6, S11, and F6 were asked to Qwen3.5-9B only. The level-based questions were asked twice, with the options in ascending and in descending order.
+Q1 and Q2 were asked to all four models. F1, S6, S11, and F6 were asked to Qwen3.5-9B and elephant-1 only. The level-based questions were asked twice, with the options in ascending and in descending order.
 
-As a control, Qwen3.5-9B was also asked to write the probability as a number (20 statements). The instruction was "What is the probability that the following statement is true? Answer with a single number from 0 to 100 (percent) and nothing else.", and the text was generated by taking the most likely token at each step.
+As a control, Qwen3.5-9B was also asked to write the probability as a number (20 statements). The instruction was "What is the probability that the following statement is true? Answer with a single number from 0 to 100 (percent) and nothing else.", and the text was generated by taking the most likely token at each step. elephant-1 is not a model for generating text, so it was not given this control.
 
 ### 2.4 Measures
 
@@ -92,31 +96,32 @@ Negation-combined values were not measured separately. They are calculated from 
 
 ## 3. Results
 
-### 3.1 The three models compared (Q1)
+### 3.1 The four models compared (Q1)
 
 Values are mean yes-probabilities, with the first statement of the pair on the left and the second on the right. The results of Qwen3.5-9B for "Future with a tendency" and "50/50", shown in bold italics, are far from criteria 1 and 2 of section 1, and are examined further from section 3.2 on.
 
-| Group | Jev | Clef-Flash | Qwen3.5-9B |
-| --- | --- | --- | --- |
-| Known facts | 0.92 / 0.03 | 0.95 / 0.02 | 0.99 / 0.01 |
-| Near-certain future | 0.88 / 0.07 | 0.86 / 0.11 | 0.85 / 0.13 |
-| Future with a tendency | 0.58 / 0.37 | 0.62 / 0.36 | ***0.07 / 0.08*** |
-| 50/50 | 0.44 / 0.44 | 0.36 / 0.26 | ***0.07 / 0.04*** |
+| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 |
+| --- | --- | --- | --- | --- |
+| Known facts | 0.92 / 0.03 | 0.95 / 0.02 | 0.99 / 0.01 | 0.99 / 0.01 |
+| Near-certain future | 0.88 / 0.07 | 0.86 / 0.11 | 0.85 / 0.13 | 0.95 / 0.03 |
+| Future with a tendency | 0.58 / 0.37 | 0.62 / 0.36 | ***0.07 / 0.08*** | 0.49 / 0.37 |
+| 50/50 | 0.44 / 0.44 | 0.36 / 0.26 | ***0.07 / 0.04*** | 0.25 / 0.27 |
 
-| Measure | Jev | Clef-Flash | Qwen3.5-9B |
-| --- | --- | --- | --- |
-| Pair sum: known facts | 0.95 | 0.97 | 1.00 |
-| Pair sum: near-certain future | 0.95 | 0.96 | 0.98 |
-| Pair sum: future with a tendency | 0.95 | 0.98 | ***0.15*** |
-| Pair sum: 50/50 | 0.88 | 0.62 | ***0.11*** |
-| Distance from 0.5 (50/50) | 0.06 | 0.22 | ***0.44*** |
+| Measure | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 |
+| --- | --- | --- | --- | --- |
+| Pair sum: known facts | 0.95 | 0.97 | 1.00 | 1.00 |
+| Pair sum: near-certain future | 0.95 | 0.96 | 0.98 | 0.98 |
+| Pair sum: future with a tendency | 0.95 | 0.98 | ***0.15*** | 0.86 |
+| Pair sum: 50/50 | 0.88 | 0.62 | ***0.11*** | 0.52 |
+| Distance from 0.5 (50/50) | 0.06 | 0.22 | ***0.44*** | 0.24 |
 
-- For known facts, all three models gave a value on the correct side for all 12 statements.
+- For known facts, all four models gave a value on the correct side for all 12 statements.
 - Jev returned 0.34 to 0.51 for all 16 50/50 statements.
 - Qwen3.5-9B answered No to almost every uncertain statement (future with a tendency, 50/50). It does not answer No to everything about the future: it returned 0.99 for "The sun will rise tomorrow." (near-certain future).
 - Clef-Flash had a pair sum of 0.98 for the future with a tendency, very different from Qwen3.5-9B before tuning (0.15). For questions like coins and dice it stayed at 0.62 (the coin flip was 0.16 / 0.10).
+- elephant-1 behaved much like Clef-Flash. Its pair sum was 0.86 for the future with a tendency but only 0.52 for 50/50 (the coin flip was 0.20 / 0.20). Its values for the 16 50/50 statements were 0.05 to 0.50, none above 0.5.
 
-Clef-Flash and Qwen3.5-9B also differ in how the answer is produced. This test cannot separate whether the difference between the two comes from the tuned weights or from the way the answer is produced.
+Clef-Flash and Qwen3.5-9B also differ in how the answer is produced. elephant-1 and Qwen3.5-9B differ in the instruction and in how the statement and the question are processed. This test cannot separate whether the differences from Qwen3.5-9B come from the tuned weights or from these other differences.
 
 Clef-Flash chose one side clearly for the future with a tendency (0.80 / 0.06 for the S&P 500, where Jev gave 0.53 / 0.31). However, it returned 0.09 / 0.81 for "It will not rain / will rain in Tokyo on this day next year", the opposite of the actual frequency, and 0.81 / 0.71 for "The next US president will be older / younger than 50 when taking office", answering Yes to both.
 
@@ -162,6 +167,7 @@ Qwen3.5-9B appears to answer "Is this statement true?" by the standard "can it b
 With the question changed to "Is this statement more likely to be true than false?":
 
 - Jev and Clef-Flash showed almost the same tendency as with Q1.
+- With elephant-1, the mean for the 50/50 statements rose from 0.26 to 0.36, but the values varied widely by statement (0.07 to 0.77; distance from 0.5 was 0.22). For the known-probability statements it chose the correct side for all 10, but the values moved toward 0 or 1 (0.01 for a probability of 0.33, 0.99 for 0.75).
 - Qwen3.5-9B no longer answered No to everything. For the known-probability statements it chose the correct side (above or below 0.5) for 8 of 10.
 - However, the values of Qwen3.5-9B were close to 0 or 1 and did not express the size of the probability. The 50/50 statements swung to Yes or No depending on the statement (0.02 to 0.99; distance from 0.5 was 0.36).
 
@@ -179,17 +185,17 @@ With Q1, Qwen3.5-9B answers Yes to "near-certain to happen" and No to "cannot te
 
 The statements were written as pairs, so the other statement of the pair was taken as the negation and the negation-combined value was calculated (Q1). The value in parentheses is from asking about the statement alone. Bold italics mark the items that were far from the criteria in section 3.1.
 
-| Group | Jev | Clef-Flash | Qwen3.5-9B |
-| --- | --- | --- | --- |
-| Known facts | 0.95 (0.92) | 0.96 (0.95) | 0.99 (0.99) |
-| Near-certain future | 0.90 (0.88) | 0.88 (0.86) | 0.86 (0.85) |
-| Future with a tendency | 0.60 (0.58) | 0.63 (0.62) | ***0.49 (0.07)*** |
-| 50/50 | 0.50 (0.44) | 0.55 (0.36) | ***0.51 (0.07)*** |
+| Group | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 |
+| --- | --- | --- | --- | --- |
+| Known facts | 0.95 (0.92) | 0.96 (0.95) | 0.99 (0.99) | 0.99 (0.99) |
+| Near-certain future | 0.90 (0.88) | 0.88 (0.86) | 0.86 (0.85) | 0.96 (0.95) |
+| Future with a tendency | 0.60 (0.58) | 0.63 (0.62) | ***0.49 (0.07)*** | 0.56 (0.49) |
+| 50/50 | 0.50 (0.44) | 0.55 (0.36) | ***0.51 (0.07)*** | 0.49 (0.25) |
 
-| Distance from 0.5 (50/50) | Jev | Clef-Flash | Qwen3.5-9B |
-| --- | --- | --- | --- |
-| Statement alone | 0.06 | 0.22 | ***0.44*** |
-| Combined with the negation | 0.006 | 0.053 | ***0.015*** |
+| Distance from 0.5 (50/50) | Jev | Clef-Flash | Qwen3.5-9B | elephant-1 |
+| --- | --- | --- | --- | --- |
+| Statement alone | 0.06 | 0.22 | ***0.44*** | 0.24 |
+| Combined with the negation | 0.006 | 0.053 | ***0.015*** | 0.016 |
 
 For Qwen3.5-9B, cutting the two answers at 0.5 and sorting each pair into "true / false / cannot tell" gave the expected result for 29 of 31 pairs.
 
@@ -202,7 +208,7 @@ This method does not recover the size of the probability. A statement with proba
 
 ### 3.5 Having the model pick a probability level
 
-The results below are for Qwen3.5-9B only.
+The results below are for Qwen3.5-9B only. Section 3.8 has the results of elephant-1.
 
 **Control: written as a number, the answer is almost exact.** The mean error over the 10 known-probability statements was 0.003 (for example "9" for a true probability of 7.7%, "16.67" for 16.7%, and "92" for 92.3%). For the coin flip it answered "50". The model has the knowledge of the probabilities. That the size of the probability does not show with Q1 comes from how the question is asked.
 
@@ -275,6 +281,8 @@ The shift of the 50/50 statements goes in the same direction for the statement a
 
 ### 3.6 "Is this statement false?" is not a substitute for the negation
 
+These results are also for Qwen3.5-9B.
+
 Instead of writing a negation, the statement was kept as it is and the question was reversed (F1, F6). The combined value was calculated as (Q1 value + 1 − F1 value) / 2.
 
 | Group | Combined with the negated statement | Combined with F1 |
@@ -306,6 +314,43 @@ The negated statement likely works because it is asked with the same question, s
 | Combined with the "false" question | Shifted | Does not show | Not needed | 2 |
 | Written as a number | Yes | Shows | Not needed | Needs text generation |
 
+### 3.8 The same questions asked to elephant-1
+
+elephant-1 was asked every question except the written-number control.
+
+| How it was asked | Distance from 0.5: elephant-1 | Qwen3.5-9B | Mean error: elephant-1 | Qwen3.5-9B | Rank correlation: elephant-1 | Qwen3.5-9B |
+| --- | --- | --- | --- | --- | --- | --- |
+| Q1, statement alone | 0.239 | 0.445 | 0.169 | 0.436 | +0.88 | −0.38 |
+| Q1, combined with the negation | 0.016 | 0.015 | 0.042 | 0.244 | +0.96 | −0.12 |
+| Q1, combined with F1 | 0.164 | 0.109 | 0.142 | 0.269 | +0.85 | +0.04 |
+| S6 ascending, statement alone | 0.027 | 0.118 | 0.094 | 0.095 | +0.99 | +0.88 |
+| S6 descending, statement alone | 0.058 | 0.140 | 0.114 | 0.208 | +0.98 | +0.76 |
+| S6 ascending, combined with the negation | 0.006 | 0.027 | 0.053 | 0.069 | +0.99 | +0.90 |
+| S6 ascending, combined with F6 | 0.032 | 0.072 | 0.077 | 0.146 | +0.98 | +0.83 |
+| S11 ascending, statement alone | 0.007 | 0.027 | 0.136 | 0.202 | +0.92 | +0.77 |
+| S11 descending, statement alone | 0.008 | 0.029 | 0.150 | 0.203 | +0.92 | +0.80 |
+
+**The Yes / No values are low, but nearly follow the order of the probabilities.** The Q1 values of Qwen3.5-9B carried no information about the size of the probability, while the rank correlation of elephant-1 was +0.88. Combined with the negation, the mean error over the known-probability statements was 0.042, the smallest of the ways of asking tried with elephant-1.
+
+| Statement | True probability | Q1, alone | Q1, combined with the negation | S6 ascending, alone | S6 ascending, combined with the negation |
+| --- | --- | --- | --- | --- | --- |
+| Drawing an ace from a deck | 0.08 | 0.04 | 0.08 | 0.07 | 0.08 |
+| Rolling a 1 | 0.17 | 0.03 | 0.21 | 0.08 | 0.25 |
+| Drawing a heart | 0.25 | 0.14 | 0.17 | 0.25 | 0.34 |
+| Two coin flips both heads | 0.25 | 0.09 | 0.25 | 0.18 | 0.30 |
+| Rolling a 1 or a 2 | 0.33 | 0.03 | 0.42 | 0.29 | 0.38 |
+| Rolling a 3, 4, 5, or 6 | 0.67 | 0.18 | 0.58 | 0.54 | 0.62 |
+| Drawing a card that is not a heart | 0.75 | 0.80 | 0.83 | 0.58 | 0.66 |
+| Two coin flips not both heads | 0.75 | 0.59 | 0.75 | 0.58 | 0.70 |
+| Rolling a number other than 1 | 0.83 | 0.62 | 0.79 | 0.59 | 0.75 |
+| Drawing a card that is not an ace | 0.92 | 0.89 | 0.92 | 0.90 | 0.92 |
+
+**With levels, the 50/50 statements come out near 0.5 even from the statement alone.** Both S6 and S11 nearly met criterion 2 without the negation. The mean difference between the two orders of the levels over the 62 statements was 0.022 for S6 and 0.008 for S11, smaller than with Qwen3.5-9B (0.087 and 0.042). However, S6 with the statement alone underestimated high probabilities (0.59 for a statement at 0.83). As with Qwen3.5-9B, S11 pulled uncertain statements toward 0.5 (0.42 for "not a heart" at 0.75).
+
+**The Yes / No "false" question is not a substitute for the negation with elephant-1 either.** Combining Q1 with F1 still left a distance from 0.5 of 0.164 for the 50/50 statements. With the six ranges of F6 it fell to 0.032, but that was no better than asking S6 about the statement alone (0.027).
+
+**Cutting the two answers at 0.5 means something different than with Qwen3.5-9B.** With Q1, all 12 pairs of known facts and near-certain future were "true", and all 8 50/50 pairs were "cannot tell". However, 4 of the 5 known-probability pairs and 3 of the 6 pairs of future with a tendency were sorted into "true" or "false". When the probability is away from 0.5, a pair can be sorted to its likelier side even if it is not certain.
+
 ## 4. Guidelines for using a general model
 
 From the above, the following can be said for scripts that use `jev.*` with a general local model.
@@ -316,7 +361,13 @@ From the above, the following can be said for scripts that use `jev.*` with a ge
 4. **If you also want the size of the probability, list six ranges in ascending order and ask about both the statement and its negation.**
 5. **Write the negation as a statement.** Changing the question to "Is this statement false?" is not a substitute. For this reason, there is currently no way for the node to create the negated question automatically.
 6. **Put what you want to know directly into the question.** "Is it true" and "is it the more likely side" give very different answers.
-7. **Review thresholds when you change the model.** With the same script, the branch taken for uncertain inputs differs between Jev, Clef-Flash, and a general model.
+7. **Review thresholds when you change the model.** With the same script, the branch taken for uncertain inputs differs between Jev, Clef-Flash, elephant-1, and a general model.
+
+elephant-1 differs in the following points.
+
+- `jev.noul` and `jev.yes` values are low even for 50/50 statements. Cut at 0.5, inputs that do not give enough to decide tend to take the No branch.
+- To see whether something is 50/50 with one question, ask with levels. If you also want the size of the probability, list six ranges in ascending order.
+- If you can ask twice, ask about both the statement and its negation. The size of the probability shows with both Yes / No and six ranges.
 
 Asking about both the statement and its negation. Numeric outputs (`ov1` and so on) are integers, so the negation-combined value is multiplied by 100 and output as 0 to 100.
 
@@ -352,7 +403,8 @@ With six ranges, the midpoints are not evenly spaced, so multiplying the `jev.sc
 - It does not rank the models. Questions about the future have no correct answer, and the accuracy of the predictions was not measured.
 - Combining with the negation was thought of while looking at this data, and its effect was checked on the same data. It has not been checked on other statements.
 - Some pairs are not strict negations (such as "higher" and "lower"). The result can change with how the negation is written.
-- The level-based questions (S6, S11), the effect of combining with the negation for levels, and the "false" questions (F1, F6) were tried with Qwen3.5-9B only. They were not asked to Jev or Clef-Flash.
+- The level-based questions (S6, S11), the effect of combining with the negation for levels, and the "false" questions (F1, F6) were tried with Qwen3.5-9B and elephant-1 only. They were not asked to Jev or Clef-Flash.
+- The elephant-1 results come from an unofficially converted GGUF run through this node's code. They were not compared with the output of the developer's inference engine.
 - Only two ways of defining the levels were tried.
 - The only general model is Qwen3.5-9B at Q8_0. Another model, another quantization, or another decision method may give different results.
 - The values of the general model are uncalibrated. SemIf (OpenJev) recommends calibrating for each use, but calibration was not tried here. As section 3.2 shows, the Yes / No values carry no information about the size of the probability, and no statements suitable for calibration have been prepared.
@@ -368,6 +420,8 @@ The statements and the results are in [`data/`](data/). A statement ID is the pa
 | `items.json` | Statements (`pairs`), question texts (`questions`), group descriptions (`groups`), and the true probabilities of the known-probability statements (`probabilities`) |
 | `results_jev.json` | Jev. `p_yes` for Q1 and Q2. Q1 of the 50/50 statements has three runs (`run` 1 to 3) |
 | `results_clef_flash.json` | Clef-Flash. `p_yes` for Q1 and Q2 |
+| `results_elephant.json` | elephant-1. `p_yes` for Q1, Q2, and F1 (31 pairs) |
+| `results_elephant_score.json` | elephant-1. The probability of each level for S6, S11, and F6 (31 pairs) |
 | `results_qwen35.json` | Qwen3.5-9B. `p_yes` for Q1 and Q2 (26 pairs) |
 | `results_qwen35_mass.json` | Qwen3.5-9B. For Q1 and Q2 (31 pairs): `p_yes`, the logits of A and B, `allowed_token_mass`, and the 10 most likely tokens |
 | `results_qwen35_score.json` | Qwen3.5-9B. The probability of each level for S6 (`score`) and the answers of the written-number control (`text`) |
@@ -376,9 +430,17 @@ The statements and the results are in [`data/`](data/). A statement ID is the pa
 
 The level probabilities (`p`) are stored from the lowest level to the highest, whichever order the options were shown in. `order` is the order shown.
 
+[`scripts/`](scripts/) has the script used to measure elephant-1 and the script that calculates the measures.
+
+| File | Content |
+| --- | --- |
+| `measure.py` | Asks a local GGUF model every question except the written-number control and saves the results. ComfyUI does not need to run |
+| `analyze.py` | Calculates and prints the measures of section 2.4 from the results in `data/` |
+
 ## 7. Measurement conditions
 
-- Dates: October 5, 2026 (comparison of the three models), October 6 to 8, 2026 (additional measurements with Qwen3.5-9B)
-- Node: ComfyUI-ScriptFlow v1.3.3
+- Dates: October 5, 2026 (comparison of the three models), October 6 to 8, 2026 (additional measurements with Qwen3.5-9B), December 28, 2026 (elephant-1)
+- Node: ComfyUI-ScriptFlow v1.3.3. For elephant-1, commit `2c0d01f`, after v1.3.5
 - Jev: TypeSafe API (typesafe-sdk 0.7.1). The model name returned by the API was `jev-1.13.0` when checked on October 8, 2026. The model name at the time of measurement (October 5) was not recorded.
-- Local models: llama-cpp-python 0.4.2 (SYCL build), Windows 11
+- Local models: llama-cpp-python 0.4.2 (SYCL build), Windows 11. For elephant-1, llama-cpp-python 0.4.11 (SYCL build)
+- Check of the version difference: before measuring elephant-1, Q1 (62 statements) was measured again on Qwen3.5-9B with the same script and llama-cpp-python 0.4.11. The largest difference from the October values was 0.0005.
