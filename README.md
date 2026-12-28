@@ -1,7 +1,7 @@
 # ComfyUI-ScriptFlow
 [en | [ja](README.ja.md)]
 
-**Version:** 1.3.7
+**Version:** 1.3.8
 **License:** GPL-3.0
 
 Safe Python-like script node for ComfyUI with a System One decision model.
@@ -809,7 +809,10 @@ You should have received a copy of the GNU General Public License along with thi
 
 See [CHANGELOG.md](CHANGELOG.md) for detailed version history.
 
-### Current Version: 1.3.7
+### Current Version: 1.3.8
+- `MultiOutputScript (Jev)` always asks the TypeSafe API for `jev-1.16.0`, and no longer reads the environment variable `TYPESAFE_DEFAULT_MODEL`
+
+### Version 1.3.7
 - `MultiOutputScript (Jev)` runs local Nemotron 3.5 Decision GGUF models (NVIDIA's open-weight decision model), asking each question in the prompt format stored in the GGUF
 - Prompts longer than 512 tokens no longer stop with an error on this model
 - The report on how local models answer uncertain questions includes Nemotron and d1 results

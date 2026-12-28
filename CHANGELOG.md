@@ -2,7 +2,7 @@
 
 All notable changes to ComfyUI-ScriptFlow will be documented in this file.
 
-## [Unreleased]
+## [1.3.8] - 2026-12-28
 
 - `MultiOutputScript (Jev)` always asks the TypeSafe API for `jev-1.16.0`, and no longer reads the environment variable `TYPESAFE_DEFAULT_MODEL`
   - The Comfy Registry's automated check flagged v1.3.6 for reading an environment variable
